@@ -75,19 +75,47 @@ Kalau Anda tetap lebih suka diberondong, ubah **Pengaturan → Mode Tombol Bagik
 ## Menjalankan
 
 ```bash
-npm run setup     # install semua dependency
-npm run dev       # backend (:4000) + frontend (:5173)
+npm run setup     # install dependency
+npm run dev       # buka http://localhost:5173
 ```
 
-Buka **http://localhost:5173**
-
-Mode produksi (satu port untuk semuanya):
+Untuk pratinjau hasil build:
 
 ```bash
-npm run build && npm start   # buka http://localhost:4000
+npm run build && npm run preview
 ```
 
-**Prasyarat:** Node.js 22+ saja. Database memakai `node:sqlite` bawaan — tidak ada compile native, tidak butuh ffmpeg, tidak butuh apa pun lagi.
+**Prasyarat:** Node.js 20+ untuk membangun. Setelah di-build, aplikasi ini **murni statis** — HTML, CSS, dan JavaScript saja.
+
+---
+
+## Tanpa server, tanpa database
+
+Aplikasi ini tidak punya backend sama sekali. Seluruh data — template, grup Facebook, riwayat, pengaturan — tersimpan di **localStorage browser Anda**, seperti aplikasi catatan luring.
+
+Konsekuensinya, dan ini disengaja:
+
+| | |
+|---|---|
+| ✅ | Gratis di hosting statis mana pun, buka seketika, tidak ada server yang bisa mati |
+| ✅ | Data Anda tidak pernah meninggalkan perangkat — tidak ada yang bisa kami lihat |
+| ⚠️ | Data melekat per-perangkat & per-browser. Daftar grup di laptop tidak muncul di HP |
+| ⚠️ | Membersihkan data situs di browser akan menghapusnya |
+
+Untuk memindahkan data antar perangkat, pakai tombol **Salin Daftar Grup** dan **Impor Daftar** di menu Grup Facebook.
+
+---
+
+## Deploy
+
+Sudah siap untuk Vercel, Netlify, Cloudflare Pages, atau GitHub Pages — konfigurasinya ada di `vercel.json`:
+
+```
+Build Command      : npm --prefix web install && npm --prefix web run build
+Output Directory   : web/dist
+```
+
+Rewrite SPA sudah diatur supaya rute seperti `/grup` tetap terbuka saat di-refresh.
 
 ---
 
@@ -105,7 +133,7 @@ npm run build && npm start   # buka http://localhost:4000
 
 ## Menambah platform baru
 
-Semua perilaku platform ada di **satu file**: `server/src/services/share.js`.
+Semua perilaku platform ada di **satu file**: `web/src/lib/core.js`.
 
 Cukup tambahkan satu entri:
 
@@ -140,15 +168,15 @@ Contoh link berbagi platform lain yang bisa langsung dipakai:
 ## Pengujian
 
 ```bash
-npm test           # 119 uji fungsional API
+npm test               # 78 uji logika inti (murni, tanpa browser)
 npm run build
-npm run test:e2e   # 90 uji antarmuka di browser sungguhan (butuh Chrome)
+npm run test:e2e       # 90 uji antarmuka di browser sungguhan (butuh Chrome)
 npm run test:platform  # 14 uji ke server WhatsApp/Facebook/Instagram/TikTok asli
 ```
 
-`test:platform` membutuhkan aplikasi sedang berjalan dan koneksi internet. Ia membuka
-URL berbagi ke server platform sungguhan lalu memeriksa apakah link & caption diterima
-dengan benar. **Tidak mengirim apa pun** — berhenti tepat sebelum tombol Kirim.
+`test:platform` butuh koneksi internet. Ia membuka URL berbagi ke server platform
+sungguhan lalu memeriksa apakah link & caption diterima dengan benar.
+**Tidak mengirim apa pun** — berhenti tepat sebelum tombol Kirim.
 
 Uji E2E benar-benar membuka Chrome dan menekan setiap tombol. `window.open` dan clipboard **diintersep** sehingga bisa diverifikasi bahwa URL WhatsApp/Facebook dan isi caption yang disalin sudah benar — tanpa benar-benar membuka aplikasi luar.
 
@@ -160,15 +188,7 @@ Keduanya memakai database sementara, jadi data Anda tidak tersentuh.
 
 ```
 Share Hub/
-├── server/src/
-│   ├── index.js               # Express
-│   ├── db.js                  # skema & seed (node:sqlite bawaan)
-│   ├── routes/api.js          # seluruh endpoint REST
-│   └── services/
-│       ├── share.js           # ← katalog platform & pembangun link berbagi
-│       ├── groups.js          # daftar grup Facebook + normalisasi link
-│       ├── templates.js       # template caption
-│       └── history.js         # riwayat berbagi
+├── vercel.json                # konfigurasi deploy statis
 ├── web/src/
 │   ├── App.jsx                # layout & navigasi
 │   ├── pages/
@@ -178,9 +198,13 @@ Share Hub/
 │   │   ├── History.jsx
 │   │   └── Settings.jsx
 │   ├── components/            # UI kit, ikon, error boundary
-│   └── lib/api.js             # klien REST + helper salin clipboard
-└── tests/                     # uji API & uji E2E browser
+│   └── lib/
+│       ├── core.js            # ← logika murni: platform, caption, validasi
+│       └── api.js             # penyimpanan localStorage + helper clipboard
+└── tests/                     # uji logika, E2E browser, & platform asli
 ```
+
+`core.js` sengaja bebas dari browser & penyimpanan supaya bisa diuji langsung dari Node.
 
 ---
 
@@ -197,9 +221,6 @@ Share Hub/
 
 ---
 
-## Variabel lingkungan
+## Konfigurasi
 
-| Variabel | Bawaan | Keterangan |
-|---|---|---|
-| `PORT` | `4000` | Port HTTP/API |
-| `SHARE_HUB_DB` | `server/data/sharehub.db` | Lokasi database |
+Tidak ada variabel lingkungan yang perlu diatur — aplikasi ini statis sepenuhnya.

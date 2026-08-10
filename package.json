@@ -1,22 +1,19 @@
 {
   "name": "share-hub",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Share Hub - Sekali klik, live tersebar ke Facebook, Instagram, TikTok, dan WhatsApp",
+  "description": "Share Hub — sebar link live ke WhatsApp, Facebook (beranda + grup), Instagram, dan TikTok. Statis, tanpa server, tanpa API.",
   "scripts": {
-    "setup": "npm install && npm --prefix server install && npm --prefix web install",
-    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
-    "dev:server": "npm --prefix server run dev",
-    "dev:web": "npm --prefix web run dev",
-    "build": "npm --prefix web run build",
-    "start": "npm --prefix server start",
-    "test": "node tests/api.test.mjs",
+    "setup": "npm install && npm --prefix web install",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web install && npm --prefix web run build",
+    "preview": "npm --prefix web run preview",
+    "test": "node tests/core.test.mjs",
     "test:e2e": "node tests/e2e.test.mjs",
     "test:platform": "node tests/platform-live.test.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
     "puppeteer-core": "^25.5.0"
   }
 }

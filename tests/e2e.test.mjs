@@ -4,12 +4,14 @@
  *
  * Jalankan: npm run build && npm run test:e2e
  *
+ * Aplikasi statis: build di web/dist disajikan seperti di Vercel,
+ * data hidup di localStorage browser uji (kosong tiap kali dijalankan).
+ *
  * window.open dan clipboard diintersep supaya bisa diverifikasi
  * tanpa benar-benar membuka WhatsApp/Facebook/Instagram/TikTok.
  */
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -19,7 +21,6 @@ const ROOT = path.resolve(__dirname, '..');
 
 const PORT = 4188;
 const URL = `http://127.0.0.1:${PORT}`;
-const TMP_DB = path.join(os.tmpdir(), `sharehub-e2e-${Date.now()}.db`);
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -63,49 +64,66 @@ async function tryCheck(label, fn) {
   }
 }
 
-/* --------------------------------- server --------------------------------- */
+/* ----------------------------- server statis ------------------------------ */
+/*
+ * Aplikasi ini statis — tidak ada backend. Kita hanya perlu menyajikan
+ * hasil build seperti Vercel menyajikannya, lengkap dengan fallback SPA
+ * agar rute seperti /grup tetap membuka index.html.
+ */
 
-let child;
+let server;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+};
 
 async function startServer() {
-  if (!fs.existsSync(path.join(ROOT, 'web', 'dist', 'index.html'))) {
+  const dist = path.join(ROOT, 'web', 'dist');
+  if (!fs.existsSync(path.join(dist, 'index.html'))) {
     console.error(`${c.red}Frontend belum di-build. Jalankan: npm run build${c.reset}`);
     process.exit(1);
   }
-  child = spawn('node', ['--no-warnings', 'src/index.js'], {
-    cwd: path.join(ROOT, 'server'),
-    env: { ...process.env, PORT: String(PORT), SHARE_HUB_DB: TMP_DB, NODE_ENV: 'test' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  child.stdout.on('data', (d) => (log += d));
-  child.stderr.on('data', (d) => (log += d));
 
-  const deadline = Date.now() + 20000;
+  server = http.createServer((req, res) => {
+    // Catatan: konstanta URL di berkas ini membayangi konstruktor URL global,
+    // jadi jangan pakai `new URL(...)` di sini — cukup potong query string.
+    const pathname = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+    let file = path.join(dist, pathname);
+    // fallback SPA: rute apa pun yang bukan berkas nyata dilayani index.html
+    if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      file = path.join(dist, 'index.html');
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+
+  await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
+
+  const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
     try {
-      if ((await fetch(`${URL}/api/health`)).ok) return;
+      if ((await fetch(URL)).ok) return;
     } catch {
       /* belum siap */
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 100));
   }
-  console.error('Server gagal start. Log:\n', log);
+  console.error('Server statis gagal start.');
   process.exit(1);
 }
 
 function stopServer() {
   try {
-    child?.kill('SIGTERM');
+    server?.close();
   } catch {
     /* noop */
-  }
-  for (const f of [TMP_DB, `${TMP_DB}-wal`, `${TMP_DB}-shm`]) {
-    try {
-      fs.rmSync(f, { force: true });
-    } catch {
-      /* noop */
-    }
   }
 }
 
@@ -924,7 +942,7 @@ if (!chrome) {
   process.exit(1);
 }
 console.log(`${c.dim}Browser: ${chrome}${c.reset}`);
-console.log(`${c.dim}Server uji: ${URL}${c.reset}`);
+console.log(`${c.dim}Menyajikan build statis di ${URL}${c.reset}`);
 
 await startServer();
 

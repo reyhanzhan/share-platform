@@ -11,9 +11,13 @@
  * Jalankan: node tests/platform-live.test.mjs
  */
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
-const APP = process.env.APP_URL || 'http://localhost:4000';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const core = await import(path.join(__dirname, '..', 'web', 'src', 'lib', 'core.js'));
+
 const LINK = process.env.TEST_LINK || 'https://www.facebook.com/tokosaya/videos/1234567890';
 const TITLE = 'Promo Jumat Berkah';
 
@@ -46,20 +50,19 @@ const info = (label, value) => console.log(`  ${c.dim}·${c.reset} ${label}: ${c
 /* ------------------------------- persiapan -------------------------------- */
 
 console.log(`${c.bold}Share Hub — Verifikasi ke Server Platform Sungguhan${c.reset}`);
-console.log(`${c.dim}Aplikasi: ${APP}${c.reset}`);
+console.log(`${c.dim}Link berbagi dibangun langsung dari web/src/lib/core.js${c.reset}`);
 console.log(`${c.yellow}Catatan: tidak ada pesan/postingan yang dikirim.${c.reset}`);
 
-let build;
-try {
-  const res = await fetch(`${APP}/api/share/build`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: TITLE, description: 'Diskon 50% khusus penonton live', link: LINK }),
-  });
-  build = await res.json();
-  if (!build.ok) throw new Error(build.error);
-} catch (err) {
-  console.error(`${c.red}Gagal mengambil data dari aplikasi. Pastikan sedang berjalan (npm run dev).${c.reset}`, err.message);
+const templates = core.SEED_TEMPLATES.map((t, i) => ({ id: i + 1, ...t }));
+const build = core.buildShareTargets({
+  title: TITLE,
+  description: 'Diskon 50% khusus penonton live',
+  link: LINK,
+  templates,
+  settings: core.DEFAULT_SETTINGS,
+});
+if (!build.ok) {
+  console.error(`${c.red}Gagal membangun link berbagi: ${build.error}${c.reset}`);
   process.exit(1);
 }
 
@@ -167,7 +170,8 @@ console.log(`\n${c.bold}${c.cyan}── Facebook (dialog berbagi)${c.reset}`);
     const needsLogin = /masuk|log in|login|password|kata sandi/i.test(r.text.slice(0, 800));
     if (needsLogin) {
       console.log(`  ${c.yellow}ℹ Facebook meminta login — wajar, karena browser uji ini akun kosong.${c.reset}`);
-      console.log(`  ${c.yellow}  Di browser Anda yang sudah login, halaman ini langsung jadi dialog "Bagikan ke: Grup / Beranda".${c.reset}`);
+      console.log(`  ${c.yellow}  Di browser Anda yang sudah login, halaman ini jadi komposer untuk memposting ke beranda.${c.reset}`);
+      console.log(`  ${c.yellow}  Untuk memposting ke GRUP, pakai daftar Grup Facebook — Facebook tidak menyediakannya lewat link berbagi.${c.reset}`);
     }
   }
 }
