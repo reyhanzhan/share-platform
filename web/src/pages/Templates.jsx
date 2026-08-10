@@ -90,7 +90,7 @@ export default function Templates() {
 
   const validate = () => {
     const e = {};
-    if (!form.name.trim()) e.name = 'Nama template wajib diisi';
+    if (!form.name.trim()) e.name = 'Nama format wajib diisi';
     if (!form.body.trim()) e.body = 'Isi pesan wajib diisi';
     if (form.body.length > 4000) e.body = 'Maksimal 4000 karakter';
     setErrors(e);
@@ -103,10 +103,10 @@ export default function Templates() {
     try {
       if (editing.mode === 'create') {
         await api.createTemplate(form);
-        toast.success('Template dibuat');
+        toast.success('Format pesan dibuat');
       } else {
         await api.updateTemplate(editing.id, form);
-        toast.success('Template diperbarui');
+        toast.success('Format pesan diperbarui');
       }
       setEditing(null);
       await load();
@@ -122,15 +122,15 @@ export default function Templates() {
     setConfirmDelete(null);
     try {
       await api.deleteTemplate(t.id);
-      toast.success('Template dihapus');
+      toast.success('Format pesan dihapus');
       await load();
     } catch (err) {
       toast.error(err.message);
     }
   };
 
-  const insertVar = (key) => {
-    setForm((f) => ({ ...f, body: `${f.body}{{${key}}}` }));
+  const insertVar = (token) => {
+    setForm((f) => ({ ...f, body: `${f.body}${token}` }));
   };
 
   if (!data) {
@@ -146,10 +146,14 @@ export default function Templates() {
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
-            <p className="text-sm font-medium">Template Pesan Pengumuman</p>
+            <p className="text-sm font-medium">Format Pesan</p>
             <p className="text-xs text-dim mt-0.5 leading-relaxed">
-              Ini format caption yang otomatis dipakai saat Anda membagikan link. Tiap platform bisa punya gaya sendiri —
-              yang bertanda <Badge tone="success">Default</Badge> yang akan dipakai.
+              Tulis pesan Anda sendiri di sini — bebas, seperti mengetik chat biasa. Pesan inilah yang muncul saat Anda
+              membagikan link. Tiap platform boleh punya gaya berbeda; yang bertanda <Badge tone="success">Dipakai</Badge> yang
+              akan terpasang otomatis.
+            </p>
+            <p className="text-xs text-dim mt-1.5 leading-relaxed">
+              Link live selalu ikut terkirim, walau Anda tidak menuliskannya.
             </p>
           </div>
           <div className="flex gap-2 shrink-0">
@@ -160,7 +164,7 @@ export default function Templates() {
               options={[{ value: 'all-view', label: 'Tampilkan Semua' }, ...PLATFORM_OPTIONS]}
             />
             <Button variant="primary" icon="plus" onClick={openNew} data-testid="new-template">
-              Template Baru
+              Format Baru
             </Button>
           </div>
         </div>
@@ -170,8 +174,8 @@ export default function Templates() {
         <Card>
           <EmptyState
             icon="message"
-            title="Belum ada template"
-            message="Buat template pertama Anda untuk mengatur bunyi pesan pengumuman."
+            title="Belum ada format pesan"
+            message="Buat format pertama Anda untuk mengatur bunyi pesan yang dibagikan."
             action={
               <Button variant="primary" icon="plus" onClick={openNew}>
                 Template Baru
@@ -184,7 +188,7 @@ export default function Templates() {
           <Card
             key={platform}
             title={PLATFORM_OPTIONS.find((o) => o.value === platform)?.label || platform}
-            subtitle={`${list.length} template`}
+            subtitle={`${list.length} format`}
           >
             <div className="space-y-2.5">
               {list.map((t) => (
@@ -196,7 +200,7 @@ export default function Templates() {
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-medium flex items-center gap-2">
                         {t.name}
-                        {t.is_default && <Badge tone="success">Default</Badge>}
+                        {t.is_default && <Badge tone="success">Dipakai</Badge>}
                       </p>
                       <pre className="text-[11px] text-dim whitespace-pre-wrap break-words mt-1.5 font-sans leading-relaxed line-clamp-4">{t.body}</pre>
                     </div>
@@ -219,7 +223,7 @@ export default function Templates() {
         open={!!editing}
         onClose={() => setEditing(null)}
         width="max-w-3xl"
-        title={editing?.mode === 'create' ? 'Template Baru' : 'Ubah Template'}
+        title={editing?.mode === 'create' ? 'Format Pesan Baru' : 'Ubah Format Pesan'}
         footer={
           <>
             <Button onClick={() => setEditing(null)}>Batal</Button>
@@ -231,7 +235,7 @@ export default function Templates() {
       >
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-4">
-            <Field label="Nama Template" required error={errors.name}>
+            <Field label="Nama Format" required error={errors.name} help="Sekadar penanda buat Anda sendiri, tidak ikut terkirim.">
               <Input
                 value={form.name}
                 data-testid="template-name"
@@ -244,36 +248,45 @@ export default function Templates() {
               <Select value={form.platform} data-testid="template-platform" onChange={(e) => setForm({ ...form, platform: e.target.value })} options={PLATFORM_OPTIONS} />
             </Field>
 
-            <Field label="Isi Pesan" required error={errors.body} help={`${form.body.length} / 4000 karakter`}>
+            <Field
+              label="Isi Pesan"
+              required
+              error={errors.body}
+              help={`Tulis sebebasnya. ${form.body.length} dari 4000 karakter.`}
+            >
               <Textarea rows={9} value={form.body} data-testid="template-body" onChange={(e) => setForm({ ...form, body: e.target.value })} />
             </Field>
 
             <div>
-              <p className="text-xs font-medium mb-1.5">Sisipkan variabel</p>
+              <p className="text-xs font-medium">Isian yang terisi sendiri</p>
+              <p className="text-[11px] text-dim mt-0.5 mb-2 leading-relaxed">
+                Opsional. Ketuk untuk menyelipkan bagian yang akan diganti otomatis saat pesan dikirim — misalnya judul yang
+                Anda ketik di halaman Bagikan.
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {(data.variables || []).map((v) => (
                   <button
                     key={v.key}
                     type="button"
-                    title={v.label}
+                    title={`Sisipkan ${v.label}`}
                     data-testid={`var-${v.key}`}
-                    onClick={() => insertVar(v.key)}
-                    className="px-2 py-1 rounded-md surface-3 text-[11px] font-mono hover:bg-brand-600 hover:text-white transition-colors"
+                    onClick={() => insertVar(v.token || `[${v.label}]`)}
+                    className="px-2.5 py-2 min-h-[36px] rounded-lg surface-3 text-[11px] font-medium hover:bg-brand-600 hover:text-white transition-colors"
                   >
-                    {`{{${v.key}}}`}
+                    + {v.label}
                   </button>
                 ))}
               </div>
             </div>
 
             <label className="flex items-center gap-2.5 text-xs">
-              <Toggle checked={form.is_default} onChange={(v) => setForm({ ...form, is_default: v })} label="Jadikan default" data-testid="template-default" />
-              Jadikan template default untuk platform ini
+              <Toggle checked={form.is_default} onChange={(v) => setForm({ ...form, is_default: v })} label="Pakai format ini" data-testid="template-default" />
+              Pakai format ini untuk platform tersebut
             </label>
           </div>
 
           <div>
-            <p className="text-xs font-medium mb-1.5">Pratinjau</p>
+            <p className="text-xs font-medium mb-1.5">Beginilah pesan Anda nanti</p>
             <pre
               className="text-[12px] whitespace-pre-wrap break-words p-3 rounded-lg surface-2 border hairline font-sans leading-relaxed min-h-[16rem]"
               data-testid="template-preview"
@@ -281,7 +294,7 @@ export default function Templates() {
               {preview || 'Ketik isi pesan untuk melihat pratinjau…'}
             </pre>
             <p className="text-[11px] text-dim mt-2 leading-relaxed">
-              Variabel diganti dengan data siaran sungguhan saat pesan dikirim.
+              Ini contoh dengan data karangan. Saat dibagikan, judul dan link asli Anda yang dipakai.
             </p>
           </div>
         </div>
@@ -289,8 +302,8 @@ export default function Templates() {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Hapus template?"
-        message={`Template "${confirmDelete?.name || ''}" akan dihapus permanen.`}
+        title="Hapus format pesan?"
+        message={`Format "${confirmDelete?.name || ''}" akan dihapus permanen.`}
         confirmLabel="Ya, Hapus"
         onConfirm={remove}
         onCancel={() => setConfirmDelete(null)}

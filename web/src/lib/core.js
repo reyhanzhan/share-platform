@@ -79,14 +79,32 @@ export const platformCatalog = () => PLATFORMS.map(({ buildUrl, ...meta }) => ({
 
 export const TEMPLATE_PLATFORMS = ['all', 'whatsapp', 'facebook', 'instagram', 'tiktok'];
 
+/**
+ * Isian otomatis ditulis dalam Bahasa Indonesia di dalam kurung siku —
+ * [Judul], [Link], dst — supaya pengguna awam langsung paham begitu
+ * melihatnya, tanpa perlu tahu istilah "variabel" atau sintaks {{ }}.
+ */
 export const TEMPLATE_VARIABLES = [
-  { key: 'title', label: 'Judul siaran' },
-  { key: 'description', label: 'Deskripsi siaran' },
-  { key: 'link', label: 'Link tonton' },
-  { key: 'brand', label: 'Nama brand (dari Pengaturan)' },
-  { key: 'date', label: 'Tanggal hari ini' },
-  { key: 'time', label: 'Jam sekarang' },
+  { key: 'title', token: '[Judul]', label: 'Judul' },
+  { key: 'description', token: '[Deskripsi]', label: 'Deskripsi' },
+  { key: 'link', token: '[Link]', label: 'Link Live' },
+  { key: 'brand', token: '[Brand]', label: 'Nama Brand' },
+  { key: 'date', token: '[Tanggal]', label: 'Tanggal' },
+  { key: 'time', token: '[Jam]', label: 'Jam' },
 ];
+
+/** Kata dalam kurung siku -> nama data yang mengisinya. */
+const TOKEN_ALIAS = {
+  judul: 'title',
+  deskripsi: 'description',
+  keterangan: 'description',
+  link: 'link',
+  tautan: 'link',
+  brand: 'brand',
+  tanggal: 'date',
+  jam: 'time',
+  waktu: 'time',
+};
 
 export const DEFAULT_SETTINGS = {
   brand_name: 'Share Hub',
@@ -98,16 +116,16 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const SEED_TEMPLATES = [
-  { platform: 'all', name: 'Pengumuman Umum', body: '🔴 LIVE SEKARANG!\n\n{{title}}\n\n{{description}}\n\nTonton di sini 👉 {{link}}', is_default: true },
-  { platform: 'whatsapp', name: 'WhatsApp — Singkat', body: '🔴 *LIVE SEKARANG*\n\n*{{title}}*\n\n{{description}}\n\nGabung sekarang 👉 {{link}}', is_default: true },
-  { platform: 'facebook', name: 'Facebook — Post', body: '🔴 LIVE SEKARANG: {{title}}\n\n{{description}}\n\nTonton: {{link}}', is_default: true },
+  { platform: 'all', name: 'Pengumuman Umum', body: '🔴 LIVE SEKARANG!\n\n[Judul]\n\n[Deskripsi]\n\nTonton di sini 👉 [Link]', is_default: true },
+  { platform: 'whatsapp', name: 'WhatsApp — Singkat', body: '🔴 *LIVE SEKARANG*\n\n*[Judul]*\n\n[Deskripsi]\n\nGabung sekarang 👉 [Link]', is_default: true },
+  { platform: 'facebook', name: 'Facebook — Post', body: '🔴 LIVE SEKARANG: [Judul]\n\n[Deskripsi]\n\nTonton: [Link]', is_default: true },
   {
     platform: 'instagram',
     name: 'Instagram — Caption',
-    body: '🔴 Kita LIVE! {{title}}\n\n{{description}}\n\nLink ada di bio 👆\n{{link}}\n\n#live #streaming',
+    body: '🔴 Kita LIVE! [Judul]\n\n[Deskripsi]\n\nLink ada di bio 👆\n[Link]\n\n#live #streaming',
     is_default: true,
   },
-  { platform: 'tiktok', name: 'TikTok — Caption', body: '🔴 LIVE! {{title}}\n\n{{link}}\n\n#live #fyp #foryou', is_default: true },
+  { platform: 'tiktok', name: 'TikTok — Caption', body: '🔴 LIVE! [Judul]\n\n[Link]\n\n#live #fyp #foryou', is_default: true },
 ];
 
 const FALLBACK_TEMPLATE = SEED_TEMPLATES[0];
@@ -115,8 +133,17 @@ const FALLBACK_TEMPLATE = SEED_TEMPLATES[0];
 /* ------------------------------- caption --------------------------------- */
 
 export function renderTemplate(body, vars) {
-  return String(body || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) =>
-    vars[key] === undefined || vars[key] === null ? '' : String(vars[key])
+  const fill = (key) => (vars[key] === undefined || vars[key] === null ? '' : String(vars[key]));
+
+  return (
+    String(body || '')
+      // Bentuk lama {{title}} — tetap didukung agar data lama tidak rusak
+      .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => fill(key))
+      // Bentuk ramah [Judul]. Kurung siku yang bukan isian dibiarkan apa adanya.
+      .replace(/\[\s*([A-Za-zÀ-ÿ]+)\s*\]/g, (match, word) => {
+        const key = TOKEN_ALIAS[word.toLowerCase()];
+        return key ? fill(key) : match;
+      })
   );
 }
 
@@ -145,9 +172,20 @@ export function pickTemplate(templates, platform) {
 
 export function buildCaption(templates, platformId, vars) {
   const tpl = pickTemplate(templates, platformId);
-  return renderTemplate(tpl.body, templateVars(vars))
+  let out = renderTemplate(tpl.body, templateVars(vars))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  /*
+   * Pengaman: pengguna boleh menulis pesan bebas tanpa menyisipkan isian
+   * otomatis apa pun. Kalau linknya jadi tidak ikut, pesan itu kehilangan
+   * gunanya — jadi kita tambahkan sendiri di akhir.
+   */
+  const link = String(vars?.link || '').trim();
+  if (link && !out.includes(link)) {
+    out = out ? `${out}\n\n${link}` : link;
+  }
+  return out;
 }
 
 /* -------------------------------- validasi -------------------------------- */

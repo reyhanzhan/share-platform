@@ -310,7 +310,7 @@ export default function Groups() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium truncate">{g.name}</p>
-                    <a href={g.url} target="_blank" rel="noreferrer" className="text-[11px] text-brand-500 hover:underline break-all">
+                    <a href={g.url} target="_blank" rel="noreferrer" className="text-[12px] text-brand-500 hover:underline break-all inline-block py-1">
                       {g.url}
                     </a>
                     {g.url.includes('/share/g/') && (

@@ -11,10 +11,14 @@ const VARIANTS = {
   outline: 'bg-transparent hover:bg-black/5 dark:hover:bg-white/5 text-inherit',
 };
 
+/*
+ * Tinggi minimum mengikuti anjuran sasaran sentuh di layar HP.
+ * Tanpa ini tombol "sm" hanya setinggi 30px — terlalu kecil untuk jari.
+ */
 const SIZES = {
-  sm: 'text-xs px-2.5 py-1.5 gap-1.5 rounded-lg',
-  md: 'text-sm px-3.5 py-2 gap-2 rounded-lg',
-  lg: 'text-base px-5 py-3 gap-2.5 rounded-xl font-semibold',
+  sm: 'text-xs px-3 py-2 gap-1.5 rounded-lg min-h-[38px] min-w-[38px]',
+  md: 'text-sm px-3.5 py-2.5 gap-2 rounded-lg min-h-[44px] min-w-[44px]',
+  lg: 'text-base px-5 py-3.5 gap-2.5 rounded-xl font-semibold min-h-[54px]',
 };
 
 export function Button({
@@ -52,12 +56,12 @@ export function Card({ title, subtitle, actions, children, className = '', bodyC
   return (
     <section className={`card ${className}`} {...rest}>
       {(title || actions) && (
-        <header className="flex items-start justify-between gap-3 px-4 py-3 border-b hairline">
+        <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3 px-4 py-3 border-b hairline">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold truncate">{title}</h2>}
-            {subtitle && <p className="text-xs text-dim mt-0.5">{subtitle}</p>}
+            {title && <h2 className="text-sm font-semibold">{title}</h2>}
+            {subtitle && <p className="text-xs text-dim mt-0.5 leading-relaxed">{subtitle}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+          {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
         </header>
       )}
       <div className={bodyClass}>{children}</div>
@@ -129,11 +133,21 @@ export function Toggle({ checked, onChange, label, disabled, id, ...rest }) {
       aria-label={label}
       disabled={disabled}
       onClick={() => !disabled && onChange?.(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40
-        ${checked ? 'bg-brand-600' : 'bg-ink-300 dark:bg-ink-700'}`}
+      /* Area sentuh 36px, tapi pilnya tetap terlihat ramping 28px. */
+      className="relative inline-flex shrink-0 items-center justify-center min-h-[36px] min-w-[3.5rem] disabled:opacity-40"
       {...rest}
     >
-      <span className={`inline-block h-[18px] w-[18px] rounded-full bg-white transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+      <span
+        className={`relative block h-7 w-[3.25rem] rounded-full transition-colors ${
+          checked ? 'bg-brand-600' : 'bg-ink-300 dark:bg-ink-700'
+        }`}
+      >
+        <span
+          className={`absolute left-0 top-1/2 -translate-y-1/2 block h-[22px] w-[22px] rounded-full bg-white transition-transform ${
+            checked ? 'translate-x-[1.75rem]' : 'translate-x-1'
+          }`}
+        />
+      </span>
     </button>
   );
 }

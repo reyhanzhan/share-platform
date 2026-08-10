@@ -749,21 +749,21 @@ async function run(page) {
     return h.untilText(/wajib diisi/i);
   });
 
-  await tryCheck('Tombol variabel menyisipkan placeholder', async () => {
+  await tryCheck('Tombol isian otomatis menyisipkan [Judul] & [Link]', async () => {
     await h.type('template-name', 'Template Uji E2E');
     await h.type('template-body', 'Halo semua! ');
     await h.click('var-title');
-    const first = await h.until(async () => (await h.value('template-body')).includes('{{title}}'));
-    if (first !== true) return `{{title}} gagal: ${await h.value('template-body')}`;
+    const first = await h.until(async () => (await h.value('template-body')).includes('[Judul]'));
+    if (first !== true) return `[Judul] gagal: ${await h.value('template-body')}`;
     await h.click('var-link');
-    const second = await h.until(async () => (await h.value('template-body')).includes('{{link}}'));
-    return second === true || `{{link}} gagal: ${await h.value('template-body')}`;
+    const second = await h.until(async () => (await h.value('template-body')).includes('[Link]'));
+    return second === true || `[Link] gagal: ${await h.value('template-body')}`;
   });
 
   await tryCheck('Pratinjau menampilkan hasil dengan variabel tergantikan', async () =>
     h.until(async () => {
       const p = await h.text('template-preview');
-      return p.length > 0 && !p.includes('{{title}}');
+      return p.length > 0 && !p.includes('[Judul]') && !p.includes('{{title}}');
     })
   );
 
@@ -952,6 +952,47 @@ async function run(page) {
     const url = decodeURIComponent(await h.lastOpened());
     await page.setViewport({ width: 1440, height: 900 });
     return url.includes('Uji Mobile') || `URL: ${url.slice(0, 80)}`;
+  });
+
+  await tryCheck('Semua sasaran sentuh di HP minimal 36px', async () => {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    const tooSmall = [];
+    for (const route of ['/', '/grup', '/template', '/riwayat', '/pengaturan']) {
+      await page.goto(`${URL}${route}`, { waitUntil: 'networkidle2' });
+      await sleep(500);
+      if (route === '/') {
+        await h.type('input-link', LINK);
+        await h.type('input-title', 'Uji Sentuh');
+        await h.untilCount('target-', 4);
+      }
+      const bad = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('button, a[href]')]
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && (r.height < 36 || r.width < 36);
+            })
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return `${Math.round(r.width)}x${Math.round(r.height)} "${(e.innerText || e.ariaLabel || '').trim().slice(0, 22)}"`;
+            })
+      );
+      bad.forEach((b) => tooSmall.push(`${route} ${b}`));
+    }
+    await page.setViewport({ width: 1440, height: 900 });
+    return tooSmall.length === 0 || `terlalu kecil: ${tooSmall.slice(0, 5).join(' | ')}`;
+  });
+
+  await tryCheck('Tidak ada teks jargon {{...}} yang terlihat pengguna', async () => {
+    const found = [];
+    for (const route of ['/', '/grup', '/template', '/riwayat', '/pengaturan']) {
+      await page.goto(`${URL}${route}`, { waitUntil: 'networkidle2' });
+      await sleep(400);
+      const text = await h.bodyText();
+      const m = text.match(/\{\{\s*\w+\s*\}\}/g);
+      if (m) found.push(`${route}: ${[...new Set(m)].join(', ')}`);
+    }
+    return found.length === 0 || `masih ada: ${found.join(' | ')}`;
   });
 
   await tryCheck('Tidak ada halaman yang menyebabkan error JavaScript', () =>

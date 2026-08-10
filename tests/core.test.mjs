@@ -158,10 +158,24 @@ section('Validasi Link');
 /* --------------------------- 5. Caption & template ------------------------ */
 section('Caption & Template');
 {
-  const out = renderTemplate('Judul {{title}} | Link {{link}} | Brand {{brand}} | {{ngawur}}', templateVars({ title: 'A', link: 'B', brand: 'C' }));
-  check('semua variabel diproses', !out.includes('{{'), out);
-  check('nilai tergantikan dengan benar', out.includes('A') && out.includes('B') && out.includes('C'));
-  check('variabel tak dikenal jadi kosong', !out.includes('ngawur'), out);
+  const out = renderTemplate('Judul [Judul] | Link [Link] | Brand [Brand]', templateVars({ title: 'A', link: 'B', brand: 'C' }));
+  check('isian [Judul]/[Link]/[Brand] terisi', out === 'Judul A | Link B | Brand C', JSON.stringify(out));
+}
+{
+  const out = renderTemplate('Lama {{title}} & baru [Judul]', templateVars({ title: 'A' }));
+  check('bentuk lama {{title}} tetap didukung', out === 'Lama A & baru A', JSON.stringify(out));
+}
+{
+  const out = renderTemplate('Harga [murah] banget [Judul]', templateVars({ title: 'A' }));
+  check('kurung siku biasa tidak ikut dihapus', out === 'Harga [murah] banget A', JSON.stringify(out));
+}
+{
+  const out = renderTemplate('Sisa {{ngawur}} di sini', templateVars({}));
+  check('isian tak dikenal jadi kosong', out === 'Sisa  di sini', JSON.stringify(out));
+}
+{
+  const out = renderTemplate('[ Judul ] dan [JUDUL]', templateVars({ title: 'A' }));
+  check('spasi & huruf besar-kecil ditoleransi', out === 'A dan A', JSON.stringify(out));
 }
 {
   const vars = templateVars({});
@@ -179,6 +193,18 @@ section('Caption & Template');
 {
   const caption = buildCaption(TEMPLATES, 'whatsapp', { title: 'X', description: '', link: 'https://a.com/b' });
   check('deskripsi kosong tidak meninggalkan baris kosong berlebih', !/\n{3,}/.test(caption), JSON.stringify(caption));
+}
+{
+  // Pengguna menulis pesan bebas tanpa menyisipkan isian otomatis apa pun
+  const bebas = [{ id: 1, platform: 'all', name: 'Bebas', body: 'Halo semua, mampir ya!', is_default: true }];
+  const caption = buildCaption(bebas, 'whatsapp', { title: 'X', link: 'https://a.com/b' });
+  check('teks bebas tanpa isian otomatis tetap membawa link', caption.includes('https://a.com/b'), JSON.stringify(caption));
+  check('teks asli pengguna tidak diubah', caption.startsWith('Halo semua, mampir ya!'), JSON.stringify(caption));
+}
+{
+  const punyaLink = [{ id: 1, platform: 'all', name: 'X', body: 'Cek [Link] sekarang', is_default: true }];
+  const caption = buildCaption(punyaLink, 'whatsapp', { link: 'https://a.com/b' });
+  check('link tidak digandakan bila sudah ditulis sendiri', caption.split('https://a.com/b').length - 1 === 1, JSON.stringify(caption));
 }
 {
   const cases = [

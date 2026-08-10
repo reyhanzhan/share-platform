@@ -116,7 +116,7 @@ export default function History() {
                       href={s.link}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[11px] text-brand-500 hover:underline break-all"
+                      className="text-[12px] text-brand-500 hover:underline inline-flex items-center min-h-[36px] break-all"
                     >
                       {s.link}
                     </a>

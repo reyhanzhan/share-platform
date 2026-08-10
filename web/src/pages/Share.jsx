@@ -276,7 +276,7 @@ export default function Share() {
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Judul" help="Muncul di caption sebagai {{title}}. Boleh dikosongkan.">
+            <Field label="Judul" help="Ditulis di bagian atas pesan. Boleh dikosongkan.">
               <Input
                 data-testid="input-title"
                 value={form.title}
@@ -285,7 +285,7 @@ export default function Share() {
                 onChange={(e) => setField('title', e.target.value)}
               />
             </Field>
-            <Field label="Deskripsi" help="Muncul di caption sebagai {{description}}. Boleh dikosongkan.">
+            <Field label="Deskripsi" help="Keterangan tambahan di bawah judul. Boleh dikosongkan.">
               <Input
                 data-testid="input-description"
                 value={form.description}
@@ -342,15 +342,17 @@ export default function Share() {
         {facebookPicked && (
           <div className="mt-4 p-3 rounded-xl border hairline surface-2" data-testid="fb-groups-panel">
             {groups.length === 0 ? (
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 text-dim">
-                  <PlatformGlyph id="facebook" size={18} />
-                </span>
-                <p className="text-[11px] text-dim flex-1 leading-relaxed">
-                  Belum ada grup Facebook tersimpan. Tambahkan grup agar link live Anda bisa disebar ke grup, bukan cuma beranda.
-                </p>
-                <Link to="/grup" className="shrink-0">
-                  <Button size="sm" icon="plus" data-testid="add-groups-cta">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                  <span className="shrink-0 text-dim mt-0.5">
+                    <PlatformGlyph id="facebook" size={18} />
+                  </span>
+                  <p className="text-[12px] text-dim leading-relaxed">
+                    Belum ada grup Facebook tersimpan. Tambahkan grup agar link live Anda bisa disebar ke grup, bukan cuma beranda.
+                  </p>
+                </div>
+                <Link to="/grup" className="shrink-0 w-full sm:w-auto">
+                  <Button size="sm" icon="plus" className="w-full sm:w-auto" data-testid="add-groups-cta">
                     Tambah Grup
                   </Button>
                 </Link>
@@ -495,7 +497,7 @@ export default function Share() {
               {allDone && (
                 <div className="mt-2 flex items-center justify-center gap-3">
                   <p className="text-[11px] text-emerald-500">Semua tujuan sudah dibuka.</p>
-                  <button type="button" onClick={resetQueueState} className="text-[11px] text-brand-500 hover:underline" data-testid="restart-queue">
+                  <button type="button" onClick={resetQueueState} className="text-[12px] text-brand-500 hover:underline inline-flex items-center min-h-[36px] pr-3" data-testid="restart-queue">
                     Ulangi dari awal
                   </button>
                 </div>
@@ -584,9 +586,9 @@ export default function Share() {
                               type="button"
                               data-testid={`edit-caption-${s.key}`}
                               onClick={() => setEditing(isEditing ? null : s.key)}
-                              className="text-[11px] text-brand-500 hover:underline"
+                              className="text-[12px] text-brand-500 hover:underline inline-flex items-center min-h-[36px] pr-3"
                             >
-                              {isEditing ? 'Selesai mengubah' : 'Ubah caption'}
+                              {isEditing ? 'Selesai mengubah' : 'Ubah teks pesan'}
                             </button>
                           )}
                           {captions[s.platform] !== undefined && (
@@ -600,9 +602,9 @@ export default function Share() {
                                   return next;
                                 })
                               }
-                              className="text-[11px] text-dim hover:underline"
+                              className="text-[12px] text-dim hover:underline py-2 px-1 -my-1 min-h-[36px]"
                             >
-                              Kembalikan ke template
+                              Kembalikan semula
                             </button>
                           )}
                           <span className="text-[11px] text-dim ml-auto">{(captions[s.platform] ?? s.caption).length} karakter</span>
@@ -614,15 +616,15 @@ export default function Share() {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Link to="/template" className="text-[11px] text-brand-500 hover:underline">
-                Ubah format caption
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 pt-1">
+              <Link to="/template" className="text-[12px] text-brand-500 hover:underline inline-flex items-center min-h-[36px]">
+                Ubah format pesan
               </Link>
-              <Link to="/grup" className="text-[11px] text-brand-500 hover:underline">
+              <Link to="/grup" className="text-[12px] text-brand-500 hover:underline inline-flex items-center min-h-[36px]">
                 Kelola grup Facebook
               </Link>
-              <Link to="/pengaturan" className="text-[11px] text-dim hover:text-brand-500 hover:underline ml-auto">
-                {shareMode === 'queue' ? 'Mau semua tab terbuka sekaligus? Ubah di Pengaturan' : 'Mode: semua sekaligus'}
+              <Link to="/pengaturan" className="text-[12px] text-dim hover:text-brand-500 hover:underline inline-flex items-center min-h-[36px] sm:ml-auto">
+                {shareMode === 'queue' ? 'Buka semua tab sekaligus?' : 'Mode: semua sekaligus'}
               </Link>
             </div>
           </div>

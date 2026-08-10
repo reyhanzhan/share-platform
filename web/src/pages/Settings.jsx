@@ -96,7 +96,7 @@ export default function Settings() {
     <div className="space-y-5 pb-20" data-testid="page-settings">
       <Card title="Umum">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama Brand" error={errors.brand_name} help="Tampil di sidebar dan tersedia sebagai variabel {{brand}} di template.">
+          <Field label="Nama Brand" error={errors.brand_name} help="Tampil di menu samping, dan bisa diselipkan ke dalam pesan Anda.">
             <Input value={settings.brand_name} data-testid="set-brand" onChange={(e) => set('brand_name', e.target.value)} />
           </Field>
           <Field label="Tema Tampilan" help="Preferensi tersimpan di browser ini.">

@@ -125,7 +125,7 @@ Rewrite SPA sudah diatur supaya rute seperti `/grup` tetap terbuka saat di-refre
 |---|---|
 | **Bagikan** | Halaman utama: tempel link, susun caption, **satu tombol** yang menyusuri semua tujuan, penanda mana yang sudah dibagikan |
 | **Grup Facebook** | Daftar grup (nama, kategori bisnis, link) + panduan cara mendapatkan link. Bisa filter per kategori, salin/impor daftar antar perangkat |
-| **Template Pesan** | Format caption per platform, dengan variabel `{{title}}` `{{description}}` `{{link}}` `{{brand}}` `{{date}}` `{{time}}` |
+| **Template Pesan** | Format pesan per platform. Tulis bebas seperti mengetik chat; isian otomatis ditulis Bahasa Indonesia dalam kurung siku: `[Judul]` `[Deskripsi]` `[Link]` `[Brand]` `[Tanggal]` `[Jam]` |
 | **Riwayat** | Catatan link apa saja yang pernah dibagikan dan ke platform mana |
 | **Pengaturan** | Nama brand, platform yang tercentang secara default, tema gelap/terang |
 
@@ -168,9 +168,9 @@ Contoh link berbagi platform lain yang bisa langsung dipakai:
 ## Pengujian
 
 ```bash
-npm test               # 84 uji logika inti (murni, tanpa browser)
+npm test               # 89 uji logika inti (murni, tanpa browser)
 npm run build
-npm run test:e2e       # 93 uji antarmuka di browser sungguhan (butuh Chrome)
+npm run test:e2e       # 95 uji antarmuka di browser sungguhan (butuh Chrome)
 npm run test:platform  # 14 uji ke server WhatsApp/Facebook/Instagram/TikTok asli
 ```
 
@@ -223,6 +223,24 @@ Yang **ditolak** beserta alasannya: `/share/p/` (postingan), `/share/v/` (video)
 
 ---
 
+## Isian otomatis pada pesan
+
+Tulis pesan Anda sebebasnya. Kalau ingin ada bagian yang terisi sendiri, selipkan kata berikut — semuanya Bahasa Indonesia, tanpa sintaks aneh:
+
+| Ditulis | Terisi jadi |
+|---|---|
+| `[Judul]` | judul yang Anda ketik di halaman Bagikan |
+| `[Deskripsi]` | keterangan tambahan |
+| `[Link]` | link live Anda |
+| `[Brand]` | nama brand dari Pengaturan |
+| `[Tanggal]` / `[Jam]` | tanggal & jam saat dibagikan |
+
+Tidak wajib dipakai. **Link live selalu ikut terkirim** walau Anda tidak menuliskan `[Link]` sama sekali — kalau tidak ditemukan di dalam pesan, sistem menambahkannya di akhir.
+
+Kurung siku lain dibiarkan apa adanya, jadi menulis `Harga [murah] banget` tetap aman. Format lama `{{title}}` juga masih dikenali supaya data yang sudah ada tidak rusak.
+
+---
+
 ## Catatan teknis
 
 - **WhatsApp memakai `api.whatsapp.com/send`, bukan `wa.me`.** Ini penting dan sudah
@@ -232,6 +250,7 @@ Yang **ditolak** beserta alasannya: `/share/p/` (postingan), `/share/v/` (video)
   redirect wa.me) tanpa kerusakan tersebut. Jangan dikembalikan ke `wa.me`; ada uji
   regresi yang akan gagal bila itu terjadi.
 - **Urutan salin lalu buka itu disengaja.** Caption disalin secara *sinkron* (`document.execCommand`) sebelum tab baru dibuka, karena Clipboard API yang async bisa ditolak browser begitu fokus berpindah ke tab baru.
+- **Sasaran sentuh minimal 36px.** Ada uji otomatis yang menyisir setiap tombol dan tautan di lebar 390px dan gagal bila ada yang lebih kecil — tanpa itu, tombol `sm` hanya setinggi 30px dan sulit ditekan di HP.
 - Aplikasi **belum punya sistem login**. Jangan diekspos ke internet tanpa autentikasi lebih dulu.
 
 ---
