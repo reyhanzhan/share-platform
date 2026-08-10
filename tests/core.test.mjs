@@ -205,6 +205,10 @@ section('Normalisasi Link Grup Facebook');
     ['https://m.facebook.com/groups/mobil/?ref=share', 'https://www.facebook.com/groups/mobil'],
     ['https://web.facebook.com/groups/web123/', 'https://www.facebook.com/groups/web123'],
     ['https://www.facebook.com/groups/abc/posts/999', 'https://www.facebook.com/groups/abc'],
+    // Link berbagi pendek dari tombol Bagikan di aplikasi HP
+    ['https://www.facebook.com/share/g/1A2b3C4d5E/', 'https://www.facebook.com/share/g/1A2b3C4d5E'],
+    ['facebook.com/share/g/XyZ123', 'https://www.facebook.com/share/g/XyZ123'],
+    ['https://www.facebook.com/share/g/AbC/?mibextid=xyz', 'https://www.facebook.com/share/g/AbC'],
   ];
   for (const [input, expected] of cases) {
     const r = normalizeGroupUrl(input);
@@ -214,13 +218,17 @@ section('Normalisasi Link Grup Facebook');
 {
   const bad = [
     ['', 'wajib diisi'],
-    ['https://www.facebook.com/tokosaya', 'groups'],
+    ['https://www.facebook.com/tokosaya', 'tidak dikenali'],
     ['https://instagram.com/groups/x', 'facebook.com'],
     ['https://contoh.com/groups/x', 'facebook.com'],
+    // Link berbagi tapi menunjuk ke konten, bukan grup
+    ['https://www.facebook.com/share/p/AbC123/', 'postingan'],
+    ['https://www.facebook.com/share/v/AbC123/', 'video'],
+    ['https://www.facebook.com/share/r/AbC123/', 'reel'],
   ];
   for (const [input, expect] of bad) {
     const r = normalizeGroupUrl(input);
-    check(`"${input || '(kosong)'}" ditolak`, !r.ok && new RegExp(expect, 'i').test(r.error), JSON.stringify(r));
+    check(`"${input.slice(0, 42) || '(kosong)'}" ditolak dengan pesan tepat`, !r.ok && new RegExp(expect, 'i').test(r.error), JSON.stringify(r));
   }
 }
 

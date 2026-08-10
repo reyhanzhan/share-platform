@@ -124,7 +124,7 @@ Rewrite SPA sudah diatur supaya rute seperti `/grup` tetap terbuka saat di-refre
 | Menu | Isi |
 |---|---|
 | **Bagikan** | Halaman utama: tempel link, susun caption, **satu tombol** yang menyusuri semua tujuan, penanda mana yang sudah dibagikan |
-| **Grup Facebook** | Daftar grup (nama, kategori bisnis, link). Bisa filter per kategori, salin/impor daftar antar perangkat |
+| **Grup Facebook** | Daftar grup (nama, kategori bisnis, link) + panduan cara mendapatkan link. Bisa filter per kategori, salin/impor daftar antar perangkat |
 | **Template Pesan** | Format caption per platform, dengan variabel `{{title}}` `{{description}}` `{{link}}` `{{brand}}` `{{date}}` `{{time}}` |
 | **Riwayat** | Catatan link apa saja yang pernah dibagikan dan ke platform mana |
 | **Pengaturan** | Nama brand, platform yang tercentang secara default, tema gelap/terang |
@@ -168,9 +168,9 @@ Contoh link berbagi platform lain yang bisa langsung dipakai:
 ## Pengujian
 
 ```bash
-npm test               # 78 uji logika inti (murni, tanpa browser)
+npm test               # 84 uji logika inti (murni, tanpa browser)
 npm run build
-npm run test:e2e       # 90 uji antarmuka di browser sungguhan (butuh Chrome)
+npm run test:e2e       # 93 uji antarmuka di browser sungguhan (butuh Chrome)
 npm run test:platform  # 14 uji ke server WhatsApp/Facebook/Instagram/TikTok asli
 ```
 
@@ -205,6 +205,21 @@ Share Hub/
 ```
 
 `core.js` sengaja bebas dari browser & penyimpanan supaya bisa diuji langsung dari Node.
+
+---
+
+## Dua bentuk link grup Facebook
+
+Facebook memberi bentuk link berbeda tergantung dari mana Anda menyalinnya. **Keduanya diterima:**
+
+| Dari | Bentuk | Contoh |
+|---|---|---|
+| Address bar browser | alamat asli | `facebook.com/groups/namagrup` |
+| Tombol Bagikan di aplikasi HP | link pendek | `facebook.com/share/g/1A2b3C4d5E` |
+
+Link pendek tidak memuat `/groups/` dan tidak bisa diterjemahkan tanpa memanggil Facebook — tapi tetap mengarah ke grup yang benar saat dibuka, dan hanya itu yang dibutuhkan aplikasi ini.
+
+Yang **ditolak** beserta alasannya: `/share/p/` (postingan), `/share/v/` (video), `/share/r/` (reel) — itu menunjuk ke satu konten, bukan ke grupnya.
 
 ---
 

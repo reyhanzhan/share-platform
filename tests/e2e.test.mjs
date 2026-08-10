@@ -523,6 +523,31 @@ async function run(page) {
     return appeared === true && !!grpA;
   });
 
+  await tryCheck('Panduan "Lihat Caranya" bisa dibuka', async () => {
+    await h.click('toggle-how');
+    return h.visible('how-panel');
+  });
+
+  await tryCheck('Link berbagi pendek dari HP (/share/g/) diterima', async () => {
+    await h.type('group-name', 'Grup Dari Tombol Bagikan');
+    await h.type('group-category', 'Fashion');
+    await h.type('group-url', 'https://www.facebook.com/share/g/1A2b3C4d5E/');
+    const mark = await h.toastMark();
+    await h.click('add-group');
+    const t = await h.toast(mark);
+    if (!t || t.tone !== 'success') return `toast: ${JSON.stringify(t)}`;
+    return h.untilText(/share\/g\/1A2b3C4d5E/);
+  });
+
+  await tryCheck('Link berbagi POSTINGAN ditolak dengan pesan yang menjelaskan', async () => {
+    await h.type('group-name', 'Salah Jenis');
+    await h.type('group-url', 'https://www.facebook.com/share/p/AbC123/');
+    const mark = await h.toastMark();
+    await h.click('add-group');
+    const t = await h.toast(mark);
+    return (!!t && t.tone === 'danger' && /postingan/i.test(t.text)) || `toast: ${JSON.stringify(t)}`;
+  });
+
   await tryCheck('ID grup polos otomatis jadi URL lengkap', async () => {
     await h.type('group-name', 'Grup Pakai ID');
     await h.type('group-category', 'Elektronik');
@@ -571,7 +596,9 @@ async function run(page) {
     try {
       const parsed = JSON.parse(copied);
       const onScreen = await page.$$eval('[data-testid^="group-"]', (els) => els.filter((e) => /^group-\d+$/.test(e.dataset.testid)).length);
-      const valid = Array.isArray(parsed) && parsed.length === onScreen && parsed.every((g) => g.name && String(g.url).startsWith('https://www.facebook.com/groups/'));
+      // Dua bentuk link sama-sama sah: alamat grup dan link berbagi pendek
+      const validUrl = (u) => /^https:\/\/www\.facebook\.com\/(groups|share\/g)\//.test(String(u));
+      const valid = Array.isArray(parsed) && parsed.length === onScreen && parsed.every((g) => g.name && validUrl(g.url));
       return valid || `di layar ${onScreen}, tersalin ${Array.isArray(parsed) ? parsed.length : '?'}: ${copied.slice(0, 80)}`;
     } catch {
       return `bukan JSON: ${copied.slice(0, 80)}`;

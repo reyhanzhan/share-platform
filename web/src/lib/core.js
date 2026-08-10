@@ -167,10 +167,20 @@ export function validateLink(link) {
 }
 
 /**
- * Terima berbagai bentuk masukan lalu rapikan jadi URL grup yang benar:
- *   123456789                                  -> https://www.facebook.com/groups/123456789
- *   facebook.com/groups/jualanjakarta           -> https://www.facebook.com/groups/jualanjakarta
- *   https://m.facebook.com/groups/123/?ref=xyz  -> https://www.facebook.com/groups/123
+ * Terima berbagai bentuk masukan lalu rapikan jadi URL grup yang benar.
+ *
+ * Facebook memberi DUA bentuk link yang berbeda, keduanya sah:
+ *
+ *  1. Alamat asli grup — terlihat di address bar browser
+ *       facebook.com/groups/jualanjakarta   -> dirapikan
+ *       m.facebook.com/groups/123/?ref=xyz  -> dirapikan
+ *       123456789 (ID polos)                -> dilengkapi
+ *
+ *  2. Link berbagi pendek — keluar dari tombol "Bagikan" di aplikasi HP
+ *       facebook.com/share/g/1A2b3C4d5E/    -> dibiarkan apa adanya
+ *     Bentuk ini tidak memuat /groups/ dan tidak bisa diterjemahkan
+ *     tanpa memanggil Facebook, tapi tetap mengarah ke grup yang benar
+ *     saat dibuka — dan hanya itu yang kita butuhkan.
  */
 export function normalizeGroupUrl(input) {
   const raw = String(input || '').trim();
@@ -187,14 +197,40 @@ export function normalizeGroupUrl(input) {
   } catch {
     return { ok: false, error: 'Format link grup tidak valid' };
   }
-  if (!/(^|\.)facebook\.com$|(^|\.)fb\.com$/i.test(parsed.hostname)) {
+
+  const host = parsed.hostname;
+  const isFacebook = /(^|\.)facebook\.com$|(^|\.)fb\.com$|(^|\.)fb\.me$/i.test(host);
+  if (!isFacebook) {
     return { ok: false, error: 'Link harus berasal dari facebook.com' };
   }
-  const match = parsed.pathname.match(/\/groups\/([^/?#]+)/i);
-  if (!match) {
-    return { ok: false, error: 'Link grup harus memuat /groups/… — contoh: facebook.com/groups/namagrup' };
+
+  // Bentuk 1: alamat asli grup
+  const groupMatch = parsed.pathname.match(/\/groups\/([^/?#]+)/i);
+  if (groupMatch) {
+    return { ok: true, url: `https://www.facebook.com/groups/${groupMatch[1]}` };
   }
-  return { ok: true, url: `https://www.facebook.com/groups/${match[1]}` };
+
+  // Bentuk 2: link berbagi pendek untuk grup
+  const shareGroup = parsed.pathname.match(/\/share\/g\/([^/?#]+)/i);
+  if (shareGroup) {
+    return { ok: true, url: `https://www.facebook.com/share/g/${shareGroup[1]}`, shortLink: true };
+  }
+
+  // Link berbagi tapi bukan untuk grup — beri tahu persis salahnya di mana
+  const shareOther = parsed.pathname.match(/\/share\/([a-z]+)\//i);
+  if (shareOther) {
+    const jenis = { p: 'postingan', v: 'video', r: 'reel' }[shareOther[1].toLowerCase()] || 'sesuatu yang lain';
+    return {
+      ok: false,
+      error: `Itu link berbagi untuk ${jenis}, bukan grup. Buka grupnya dulu, baru tekan Bagikan → Salin tautan.`,
+    };
+  }
+
+  return {
+    ok: false,
+    error:
+      'Link grup tidak dikenali. Yang diterima: alamat grup (facebook.com/groups/…) atau link berbagi grup (facebook.com/share/g/…).',
+  };
 }
 
 export function validateTemplate({ platform, name, body }) {
