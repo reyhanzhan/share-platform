@@ -170,7 +170,7 @@ Contoh link berbagi platform lain yang bisa langsung dipakai:
 ```bash
 npm test               # 89 uji logika inti (murni, tanpa browser)
 npm run build
-npm run test:e2e       # 95 uji antarmuka di browser sungguhan (butuh Chrome)
+npm run test:e2e       # 96 uji antarmuka di browser sungguhan (butuh Chrome)
 npm run test:platform  # 14 uji ke server WhatsApp/Facebook/Instagram/TikTok asli
 ```
 
@@ -250,6 +250,7 @@ Kurung siku lain dibiarkan apa adanya, jadi menulis `Harga [murah] banget` tetap
   redirect wa.me) tanpa kerusakan tersebut. Jangan dikembalikan ke `wa.me`; ada uji
   regresi yang akan gagal bila itu terjadi.
 - **Urutan salin lalu buka itu disengaja.** Caption disalin secara *sinkron* (`document.execCommand`) sebelum tab baru dibuka, karena Clipboard API yang async bisa ditolak browser begitu fokus berpindah ke tab baru.
+- **Tata letak daftar menyusun ulang di layar sempit.** Tombol aksi pada kartu daftar turun ke barisnya sendiri di bawah 640px, karena berdampingan dengan nama + badge membuatnya bertumpuk. Ada uji otomatis yang mendeteksi teks bertumpuk dengan tombol.
 - **Sasaran sentuh minimal 36px.** Ada uji otomatis yang menyisir setiap tombol dan tautan di lebar 390px dan gagal bila ada yang lebih kecil — tanpa itu, tombol `sm` hanya setinggi 30px dan sulit ditekan di HP.
 - Aplikasi **belum punya sistem login**. Jangan diekspos ke internet tanpa autentikasi lebih dulu.
 

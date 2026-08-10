@@ -197,19 +197,43 @@ export default function Templates() {
                     <span className="shrink-0 text-dim mt-0.5">
                       <PlatformGlyph id={platform} size={16} />
                     </span>
+
                     <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium flex items-center gap-2">
-                        {t.name}
-                        {t.is_default && <Badge tone="success">Dipakai</Badge>}
-                      </p>
-                      <pre className="text-[11px] text-dim whitespace-pre-wrap break-words mt-1.5 font-sans leading-relaxed line-clamp-4">{t.body}</pre>
+                      {/* Nama boleh membungkus; badge tidak ikut menyusut agar tidak menabrak tombol */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[13px] font-medium break-words">{t.name}</span>
+                        {t.is_default && (
+                          <Badge tone="success" className="shrink-0">
+                            Dipakai
+                          </Badge>
+                        )}
+                      </div>
+                      <pre className="text-[11px] text-dim whitespace-pre-wrap break-words mt-2 font-sans leading-relaxed line-clamp-4">
+                        {t.body}
+                      </pre>
                     </div>
-                    <div className="flex gap-1.5 shrink-0">
+
+                    {/* Layar lebar: tombol di kanan */}
+                    <div className="hidden sm:flex gap-1.5 shrink-0">
                       <Button size="sm" icon="settings" onClick={() => openEdit(t)} data-testid={`edit-template-${t.id}`}>
                         Ubah
                       </Button>
                       <Button size="sm" icon="trash" onClick={() => setConfirmDelete(t)} data-testid={`delete-template-${t.id}`} />
                     </div>
+                  </div>
+
+                  {/* Layar sempit: tombol turun ke barisnya sendiri supaya tidak berdesakan */}
+                  <div className="flex sm:hidden gap-2 mt-3">
+                    <Button
+                      size="sm"
+                      icon="settings"
+                      className="flex-1"
+                      onClick={() => openEdit(t)}
+                      data-testid={`edit-template-m-${t.id}`}
+                    >
+                      Ubah
+                    </Button>
+                    <Button size="sm" icon="trash" onClick={() => setConfirmDelete(t)} data-testid={`delete-template-m-${t.id}`} />
                   </div>
                 </div>
               ))}

@@ -983,6 +983,46 @@ async function run(page) {
     return tooSmall.length === 0 || `terlalu kecil: ${tooSmall.slice(0, 5).join(' | ')}`;
   });
 
+  await tryCheck('Tidak ada teks yang bertumpuk dengan tombol di layar HP', async () => {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    const clashes = [];
+    for (const route of ['/', '/grup', '/template', '/riwayat', '/pengaturan']) {
+      await page.goto(`${URL}${route}`, { waitUntil: 'networkidle2' });
+      await sleep(500);
+      if (route === '/') {
+        await h.type('input-link', LINK);
+        await h.type('input-title', 'Judul Panjang Untuk Menguji Tata Letak');
+        await h.untilCount('target-', 4);
+      }
+      const bad = await page.evaluate(() => {
+        const out = [];
+        const buttons = [...document.querySelectorAll('button, a[href]')];
+        const texts = [...document.querySelectorAll('span, p, pre, code, h2, h3')].filter(
+          (e) => e.children.length === 0 && e.innerText && e.innerText.trim()
+        );
+        for (const t of texts) {
+          const R = t.getBoundingClientRect();
+          if (!R.width || !R.height) continue;
+          for (const btn of buttons) {
+            if (btn.contains(t)) continue;
+            const B = btn.getBoundingClientRect();
+            if (!B.width || !B.height) continue;
+            const ox = Math.min(R.right, B.right) - Math.max(R.left, B.left);
+            const oy = Math.min(R.bottom, B.bottom) - Math.max(R.top, B.top);
+            if (ox > 1 && oy > 1) {
+              out.push(`"${t.innerText.trim().slice(0, 20)}" × "${(btn.innerText || 'ikon').trim().slice(0, 14)}"`);
+              break;
+            }
+          }
+        }
+        return [...new Set(out)];
+      });
+      bad.forEach((x) => clashes.push(`${route} ${x}`));
+    }
+    await page.setViewport({ width: 1440, height: 900 });
+    return clashes.length === 0 || `bertumpuk: ${clashes.slice(0, 4).join(' | ')}`;
+  });
+
   await tryCheck('Tidak ada teks jargon {{...}} yang terlihat pengguna', async () => {
     const found = [];
     for (const route of ['/', '/grup', '/template', '/riwayat', '/pengaturan']) {
