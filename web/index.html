@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="id" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Share Hub — Sekali Klik, Live Tersebar</title>
+    <meta name="description" content="Satu tombol untuk menyiarkan live ke Facebook, Instagram, TikTok, dan menyebarkan linknya ke WhatsApp." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>" />
+    <script>
+      // Terapkan tema sebelum render supaya tidak ada kedipan putih
+      try {
+        var t = localStorage.getItem('sharehub-theme') || 'dark';
+        document.documentElement.classList.toggle('dark', t === 'dark');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
