@@ -240,6 +240,7 @@ async function run(page) {
   await tryCheck('Tidak ada pesan gagal konek ke server', async () => !(await h.exists('boot-error')));
 
   const NAV = [
+    ['nav-cari-grup', 'page-find-groups', 'Cari Grup'],
     ['nav-template', 'page-templates', 'Template Pesan'],
     ['nav-riwayat', 'page-history', 'Riwayat'],
     ['nav-pengaturan', 'page-settings', 'Pengaturan'],
@@ -711,6 +712,146 @@ async function run(page) {
 
   // Bersihkan grup supaya pengujian berikutnya kembali ke kondisi 4 platform
   await tryCheck('Mengosongkan daftar grup berfungsi', async () => {
+    await h.click('nav-grup');
+    await h.visible('page-groups');
+    await h.click('clear-groups');
+    await h.visible('confirm-ok');
+    const mark = await h.toastMark();
+    await h.click('confirm-ok');
+    await h.toast(mark);
+    return h.untilText(/Belum ada grup tersimpan/i);
+  });
+
+  /* --------------------------- 4b. Cari Grup Facebook ------------------------- */
+  section('Halaman Cari Grup');
+  await h.click('nav-cari-grup');
+  await h.visible('page-find-groups');
+
+  await tryCheck('Tanpa filter, tombol cari belum muncul', async () => !(await h.exists('search-ready')));
+
+  await tryCheck('Memilih kategori memunculkan kata kunci pencarian', async () => {
+    await h.click('kategori-gaming');
+    if ((await h.checked('kategori-gaming')) !== true) return 'kategori tidak tercentang';
+    if (!(await h.visible('search-ready'))) return 'panel pencarian tidak muncul';
+    const q = await h.text('search-query');
+    return q.trim() === 'gaming' || `kata kunci: ${q}`;
+  });
+
+  await tryCheck('Filter lokasi ikut masuk ke kata kunci', async () => {
+    await h.click('lokasi-Bandung');
+    if ((await h.checked('lokasi-Bandung')) !== true) return 'lokasi tidak tercentang';
+    return (await h.until(async () => (await h.text('search-query')).trim() === 'gaming Bandung')) === true
+      || `kata kunci: ${await h.text('search-query')}`;
+  });
+
+  await tryCheck('Pilihan "Seluruh Indonesia" mengganti lokasi kota', async () => {
+    await h.click('lokasi-nasional');
+    if ((await h.checked('lokasi-nasional')) !== true) return 'pilihan nasional tidak tercentang';
+    if ((await h.checked('lokasi-Bandung')) !== false) return 'kota masih ikut tercentang';
+    const ok = await h.until(async () => (await h.text('search-query')).trim() === 'gaming Indonesia');
+    if (ok !== true) return `kata kunci: ${await h.text('search-query')}`;
+    // kembali ke Bandung untuk pemeriksaan berikutnya
+    await h.click('lokasi-Bandung');
+    return (await h.until(async () => (await h.checked('lokasi-nasional')) === false)) === true;
+  });
+
+  await tryCheck('Kata kunci tambahan disisipkan sebelum lokasi', async () => {
+    await h.type('input-keyword', 'mobile legends');
+    return (await h.until(async () => (await h.text('search-query')).trim() === 'gaming mobile legends Bandung')) === true
+      || `kata kunci: ${await h.text('search-query')}`;
+  });
+
+  await tryCheck('Lokasi bisa diketik sendiri di luar daftar cepat', async () => {
+    await h.type('input-location', 'Sidoarjo');
+    const ok = await h.until(async () => (await h.text('search-query')).trim() === 'gaming mobile legends Sidoarjo');
+    if (ok !== true) return `kata kunci: ${await h.text('search-query')}`;
+    // kembali ke Bandung untuk pemeriksaan berikutnya
+    await h.click('lokasi-Bandung');
+    return (await h.until(async () => (await h.text('search-query')).trim() === 'gaming mobile legends Bandung')) === true;
+  });
+
+  /** URL di berkas ini adalah alamat server uji, bukan konstruktor bawaan. */
+  const queryOf = (url) => {
+    try {
+      return new globalThis.URL(url).searchParams.get('q');
+    } catch {
+      return null;
+    }
+  };
+
+  await tryCheck('Tombol cari membuka pencarian GRUP di Facebook', async () => {
+    await h.resetSpies();
+    const mark = await h.toastMark();
+    await h.click('run-search');
+    const t = await h.toast(mark);
+    const url = await h.lastOpened();
+    if (!url.startsWith('https://www.facebook.com/search/groups/?q=')) return `url: ${url}`;
+    return (queryOf(url) === 'gaming mobile legends Bandung' && !!t) || `q: ${queryOf(url)} toast: ${JSON.stringify(t)}`;
+  });
+
+  await tryCheck('Variasi kata kunci bisa dibuka sebagai pencarian lain', async () => {
+    await h.click('toggle-variants');
+    if (!(await h.visible('variants-panel'))) return 'panel variasi tidak muncul';
+    await h.resetSpies();
+    await h.click('open-variant-komunitas');
+    const url = await h.lastOpened();
+    return queryOf(url) === 'komunitas gaming mobile legends Bandung' || `url: ${url}`;
+  });
+
+  await tryCheck('Link pencarian bisa disalin', async () => {
+    await h.click('copy-search-url');
+    const copied = await h.lastCopied();
+    return copied.includes('/search/groups/?q=') || `disalin: ${copied}`;
+  });
+
+  await tryCheck('Grup temuan bisa langsung disimpan dengan kategori terpilih', async () => {
+    await h.type('save-group-name', 'Gaming Bandung Sejati');
+    await h.type('save-group-url', 'https://www.facebook.com/groups/gamingbdg');
+    const mark = await h.toastMark();
+    await h.click('save-found-group');
+    const t = await h.toast(mark);
+    if (!t || t.tone !== 'success') return `toast: ${JSON.stringify(t)}`;
+    return /kategori Gaming/i.test(t.text) || `toast: ${t.text}`;
+  });
+
+  await tryCheck('Link grup yang salah ditolak saat menyimpan', async () => {
+    await h.type('save-group-name', 'Grup Ngawur');
+    await h.type('save-group-url', 'https://www.facebook.com/share/p/abc123/');
+    await h.click('save-found-group');
+    return h.untilText(/bukan grup/i);
+  });
+
+  await tryCheck('Pencarian tercatat di riwayat & bisa diulang', async () => {
+    if (!(await h.visible('search-history'))) return 'riwayat tidak muncul';
+    await h.resetSpies();
+    const first = await page.$$eval('[data-testid^="history-"]', (els) => els[0]?.dataset.testid || '');
+    if (!first) return 'tidak ada entri riwayat';
+    await h.click(first);
+    const url = await h.lastOpened();
+    return url.includes('/search/groups/?q=') || `url: ${url}`;
+  });
+
+  await tryCheck('Tombol kosongkan filter mengembalikan halaman ke awal', async () => {
+    await h.click('reset-filter');
+    if ((await h.checked('kategori-gaming')) !== false) return 'kategori masih tercentang';
+    if ((await h.value('input-location')) !== '') return 'lokasi belum kosong';
+    return (await h.until(async () => !(await h.exists('search-ready')))) === true || 'panel pencarian masih tampil';
+  });
+
+  await tryCheck('Riwayat pencarian bisa dikosongkan', async () => {
+    await h.click('clear-search-history');
+    return (await h.until(async () => !(await h.exists('search-history')))) === true;
+  });
+
+  await tryCheck('Grup yang disimpan benar-benar masuk daftar Grup Facebook', async () => {
+    await h.click('nav-grup');
+    await h.visible('page-groups');
+    const body = await h.bodyText();
+    return (/Gaming Bandung Sejati/.test(body) && /Gaming/.test(body)) || body.slice(0, 200);
+  });
+
+  // Bersihkan lagi supaya bagian berikutnya kembali ke kondisi tanpa grup
+  await tryCheck('Grup hasil pencarian bisa dihapus kembali', async () => {
     await h.click('nav-grup');
     await h.visible('page-groups');
     await h.click('clear-groups');

@@ -3,3 +3,4 @@ server/data/
 web/dist/
 *.log
 .DS_Store
+.claude

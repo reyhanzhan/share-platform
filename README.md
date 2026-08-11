@@ -124,6 +124,7 @@ Rewrite SPA sudah diatur supaya rute seperti `/grup` tetap terbuka saat di-refre
 | Menu | Isi |
 |---|---|
 | **Bagikan** | Halaman utama: tempel link, susun caption, **satu tombol** yang menyusuri semua tujuan, penanda mana yang sudah dibagikan |
+| **Cari Grup** | Cari grup Facebook baru dengan filter **kategori** (Gaming, Jual Beli, Kuliner, Otomotif, …) dan **lokasi** (Seluruh Indonesia, kota, atau provinsi). Kata kuncinya dirakit, pencarian grup Facebook dibuka di tab baru, dan grup yang cocok bisa langsung disimpan ke daftar |
 | **Grup Facebook** | Daftar grup (nama, kategori bisnis, link) + panduan cara mendapatkan link. Bisa filter per kategori, salin/impor daftar antar perangkat |
 | **Template Pesan** | Format pesan per platform. Tulis bebas seperti mengetik chat; isian otomatis ditulis Bahasa Indonesia dalam kurung siku: `[Judul]` `[Deskripsi]` `[Link]` `[Brand]` `[Tanggal]` `[Jam]` |
 | **Riwayat** | Catatan link apa saja yang pernah dibagikan dan ke platform mana |
@@ -193,6 +194,7 @@ Share Hub/
 │   ├── App.jsx                # layout & navigasi
 │   ├── pages/
 │   │   ├── Share.jsx          # halaman utama
+│   │   ├── FindGroups.jsx     # cari grup: filter kategori & lokasi
 │   │   ├── Groups.jsx         # grup Facebook
 │   │   ├── Templates.jsx
 │   │   ├── History.jsx
@@ -220,6 +222,30 @@ Facebook memberi bentuk link berbeda tergantung dari mana Anda menyalinnya. **Ke
 Link pendek tidak memuat `/groups/` dan tidak bisa diterjemahkan tanpa memanggil Facebook — tapi tetap mengarah ke grup yang benar saat dibuka, dan hanya itu yang dibutuhkan aplikasi ini.
 
 Yang **ditolak** beserta alasannya: `/share/p/` (postingan), `/share/v/` (video), `/share/r/` (reel) — itu menunjuk ke satu konten, bukan ke grupnya.
+
+---
+
+## Cara menu "Cari Grup" bekerja
+
+Facebook tidak mengizinkan aplikasi luar membaca hasil pencariannya, dan halaman hasil butuh sesi login pengguna. Jadi yang dilakukan menu ini bukan menembak API, melainkan **merakit kata kunci lalu membuka halaman pencarian grup milik Facebook sendiri** — persis seperti pengguna mengetik di kolom cari, hanya saja kata kuncinya sudah disusun dari filter yang dipilih.
+
+```
+kategori "Gaming" + lokasi "Bandung" + kata kunci "mobile legends"
+        ↓
+"gaming mobile legends Bandung"
+        ↓
+https://www.facebook.com/search/groups/?q=gaming%20mobile%20legends%20Bandung
+```
+
+| Hal | Kenyataannya |
+|---|---|
+| Filter kategori | 20 kategori siap pakai, tiap kategori memetakan ke kata kunci yang biasa dipakai orang Indonesia (mis. *Elektronik & HP* → `jual beli hp elektronik`) |
+| Filter lokasi | **Disisipkan sebagai kata kunci**, bukan filter resmi Facebook. Filter lokasi bawaan Facebook tidak bisa disetel lewat URL — parameternya tidak didokumentasikan dan berubah-ubah. Menyisipkan nama kota justru cara yang dipakai orang sehari-hari: *"jual beli bandung"* |
+| Pilihan lokasi | **Seluruh Indonesia** (untuk grup nasional), 12 kota populer sebagai tombol cepat, dan saran ketik berisi kota besar + **38 provinsi** + nama pulau |
+| "Seluruh Indonesia" vs lokasi kosong | Beda. **Seluruh Indonesia** menyaring grup yang menyebut *Indonesia* di namanya (mis. *Jual Beli Mobil Indonesia*). **Lokasi kosong** berarti tanpa batasan wilayah sama sekali — hasilnya paling luas |
+| Variasi kata kunci | Grup yang sama sering dinamai berbeda: *Jual Beli Bandung*, *Komunitas Jual Beli Bandung*, *Info Jual Beli Bandung*. Disediakan variasi berawalan `grup` / `komunitas` / `info` supaya hasilnya tidak sempit |
+| Hasil pencarian | Muncul di Facebook, bukan di aplikasi ini. Grup yang cocok disalin linknya lalu disimpan lewat kolom di langkah 4 — langsung masuk ke kategori yang sedang dipilih |
+| Login | Harus sudah login Facebook di browser yang sama, kalau tidak halaman hasil akan meminta login |
 
 ---
 

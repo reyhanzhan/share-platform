@@ -271,6 +271,212 @@ export function normalizeGroupUrl(input) {
   };
 }
 
+/* --------------------------- pencarian grup ------------------------------- */
+
+/**
+ * Facebook tidak menyediakan API pencarian grup untuk aplikasi luar, dan
+ * halaman hasilnya butuh sesi login pengguna. Yang bisa dilakukan tanpa API:
+ * MENYUSUN kata kunci yang tepat lalu membuka halaman pencarian grup milik
+ * Facebook sendiri — persis seperti pengguna mengetik di kolom cari, hanya
+ * saja kata kuncinya sudah dirakit dari pilihan kategori & lokasi.
+ *
+ * Filter lokasi Facebook tidak bisa disetel lewat URL (parameternya berubah-
+ * ubah dan tidak didokumentasikan), jadi lokasi disisipkan sebagai kata kunci.
+ * Itu justru cara yang dipakai orang sehari-hari: "jual beli bandung".
+ */
+export const GROUP_SEARCH_CATEGORIES = [
+  { id: 'jualbeli', label: 'Jual Beli', keyword: 'jual beli' },
+  { id: 'gaming', label: 'Gaming', keyword: 'gaming' },
+  { id: 'fashion', label: 'Fashion', keyword: 'fashion' },
+  { id: 'kuliner', label: 'Kuliner', keyword: 'kuliner' },
+  { id: 'otomotif', label: 'Otomotif', keyword: 'otomotif' },
+  { id: 'elektronik', label: 'Elektronik & HP', keyword: 'jual beli hp elektronik' },
+  { id: 'properti', label: 'Properti', keyword: 'properti rumah' },
+  { id: 'loker', label: 'Lowongan Kerja', keyword: 'lowongan kerja' },
+  { id: 'kecantikan', label: 'Kecantikan', keyword: 'skincare kecantikan' },
+  { id: 'ibuanak', label: 'Ibu & Anak', keyword: 'ibu dan anak' },
+  { id: 'umkm', label: 'UMKM & Bisnis', keyword: 'umkm bisnis online' },
+  { id: 'reseller', label: 'Reseller & Dropship', keyword: 'reseller dropship' },
+  { id: 'live', label: 'Promosi Live', keyword: 'promosi live streaming' },
+  { id: 'hobi', label: 'Hobi & Komunitas', keyword: 'komunitas hobi' },
+  { id: 'olahraga', label: 'Olahraga', keyword: 'olahraga' },
+  { id: 'wisata', label: 'Traveling', keyword: 'wisata traveling' },
+  { id: 'hewan', label: 'Hewan Peliharaan', keyword: 'hewan peliharaan' },
+  { id: 'pertanian', label: 'Pertanian', keyword: 'pertanian petani' },
+  { id: 'edukasi', label: 'Edukasi', keyword: 'edukasi belajar' },
+  { id: 'musik', label: 'Musik & Hiburan', keyword: 'musik hiburan' },
+];
+
+const CATEGORY_BY_ID = new Map(GROUP_SEARCH_CATEGORIES.map((c) => [c.id, c]));
+export const getSearchCategory = (id) => CATEGORY_BY_ID.get(id) || null;
+
+/** Kota yang paling sering dipakai — tampil sebagai tombol cepat. */
+export const GROUP_SEARCH_LOCATIONS_POPULER = [
+  'Jakarta',
+  'Bandung',
+  'Surabaya',
+  'Medan',
+  'Semarang',
+  'Yogyakarta',
+  'Bekasi',
+  'Tangerang',
+  'Depok',
+  'Bogor',
+  'Makassar',
+  'Bali',
+];
+
+/**
+ * Pilihan "seluruh Indonesia" — untuk grup berskala nasional yang memang
+ * menamai dirinya "… Indonesia" (mis. "Jual Beli Mobil Indonesia").
+ *
+ * Beda dengan mengosongkan lokasi: kosong berarti tanpa batasan sama sekali,
+ * sedangkan ini justru menyaring grup yang menyebut Indonesia di namanya.
+ */
+export const GROUP_SEARCH_LOCATION_NASIONAL = { label: 'Seluruh Indonesia', value: 'Indonesia' };
+
+const KOTA_LAIN = [
+  'Ambon',
+  'Balikpapan',
+  'Banda Aceh',
+  'Bandar Lampung',
+  'Banjarmasin',
+  'Batam',
+  'Cirebon',
+  'Denpasar',
+  'Jayapura',
+  'Jember',
+  'Kediri',
+  'Kupang',
+  'Madiun',
+  'Magelang',
+  'Malang',
+  'Manado',
+  'Mataram',
+  'Padang',
+  'Palembang',
+  'Palu',
+  'Pekanbaru',
+  'Pontianak',
+  'Purwokerto',
+  'Samarinda',
+  'Serang',
+  'Sidoarjo',
+  'Solo',
+  'Sukabumi',
+  'Tasikmalaya',
+  'Ternate',
+];
+
+/** 38 provinsi — banyak grup daerah memakai nama provinsi, bukan nama kota. */
+export const GROUP_SEARCH_PROVINSI = [
+  'Aceh',
+  'Bali',
+  'Banten',
+  'Bengkulu',
+  'DI Yogyakarta',
+  'DKI Jakarta',
+  'Gorontalo',
+  'Jambi',
+  'Jawa Barat',
+  'Jawa Tengah',
+  'Jawa Timur',
+  'Kalimantan Barat',
+  'Kalimantan Selatan',
+  'Kalimantan Tengah',
+  'Kalimantan Timur',
+  'Kalimantan Utara',
+  'Kepulauan Bangka Belitung',
+  'Kepulauan Riau',
+  'Lampung',
+  'Maluku',
+  'Maluku Utara',
+  'Nusa Tenggara Barat',
+  'Nusa Tenggara Timur',
+  'Papua',
+  'Papua Barat',
+  'Papua Barat Daya',
+  'Papua Pegunungan',
+  'Papua Selatan',
+  'Papua Tengah',
+  'Riau',
+  'Sulawesi Barat',
+  'Sulawesi Selatan',
+  'Sulawesi Tengah',
+  'Sulawesi Tenggara',
+  'Sulawesi Utara',
+  'Sumatera Barat',
+  'Sumatera Selatan',
+  'Sumatera Utara',
+];
+
+/** Nama pulau dipakai apa adanya oleh banyak grup: "Reseller Sumatera". */
+const PULAU = ['Jawa', 'Sumatera', 'Kalimantan', 'Sulawesi', 'Papua', 'Nusa Tenggara'];
+
+/**
+ * Daftar lengkap untuk saran ketik (datalist). Disusun lewat Set supaya nama
+ * yang muncul di lebih dari satu kelompok — Bali kota sekaligus provinsi,
+ * Papua provinsi sekaligus pulau — tidak tampil dua kali.
+ */
+export const GROUP_SEARCH_LOCATIONS = [
+  ...new Set([
+    GROUP_SEARCH_LOCATION_NASIONAL.value,
+    ...GROUP_SEARCH_LOCATIONS_POPULER,
+    ...KOTA_LAIN,
+    ...GROUP_SEARCH_PROVINSI,
+    ...PULAU,
+  ]),
+];
+
+/**
+ * Beberapa cara orang menamai grupnya. Satu kata kunci saja sering kurang:
+ * grup yang sama bisa bernama "Jual Beli Bandung", "Komunitas Jual Beli
+ * Bandung", atau "Info Jual Beli Bandung". Jadi disiapkan beberapa variasi.
+ */
+export const GROUP_SEARCH_PREFIXES = [
+  { id: 'polos', label: 'Apa adanya', prefix: '' },
+  { id: 'grup', label: 'Diawali "grup"', prefix: 'grup' },
+  { id: 'komunitas', label: 'Diawali "komunitas"', prefix: 'komunitas' },
+  { id: 'info', label: 'Diawali "info"', prefix: 'info' },
+];
+
+export function buildGroupSearchQuery({ category = '', location = '', keyword = '', prefix = '' } = {}) {
+  return [prefix, category, keyword, location]
+    .map((part) => String(part || '').trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+/** Halaman pencarian grup milik Facebook — tab "Grup" langsung terpilih. */
+export function facebookGroupSearchUrl(query) {
+  return `https://www.facebook.com/search/groups/?q=${encodeURIComponent(String(query || '').trim())}`;
+}
+
+/**
+ * Rakit satu pencarian utama + variasi kata kuncinya.
+ * `category` di sini sudah berupa kata kunci (bukan id).
+ */
+export function buildGroupSearch({ category = '', location = '', keyword = '' } = {}) {
+  const query = buildGroupSearchQuery({ category, location, keyword });
+  if (!query) {
+    return { ok: false, error: 'Pilih kategori dulu, atau ketik kata kunci sendiri' };
+  }
+
+  const seen = new Set();
+  const variants = [];
+  for (const p of GROUP_SEARCH_PREFIXES) {
+    const q = buildGroupSearchQuery({ category, location, keyword, prefix: p.prefix });
+    if (!q || seen.has(q)) continue;
+    seen.add(q);
+    variants.push({ id: p.id, label: p.label, query: q, url: facebookGroupSearchUrl(q) });
+  }
+
+  return { ok: true, query, url: facebookGroupSearchUrl(query), variants };
+}
+
 export function validateTemplate({ platform, name, body }) {
   const errors = [];
   if (!String(platform || '').trim()) errors.push('Platform wajib dipilih');

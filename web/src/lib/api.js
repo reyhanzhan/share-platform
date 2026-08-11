@@ -11,6 +11,10 @@
  */
 import {
   DEFAULT_SETTINGS,
+  GROUP_SEARCH_CATEGORIES,
+  GROUP_SEARCH_LOCATIONS,
+  GROUP_SEARCH_LOCATIONS_POPULER,
+  GROUP_SEARCH_LOCATION_NASIONAL,
   SEED_TEMPLATES,
   TEMPLATE_PLATFORMS,
   TEMPLATE_VARIABLES,
@@ -32,9 +36,13 @@ const KEY = {
   templates: `${NS}:templates`,
   groups: `${NS}:groups`,
   shares: `${NS}:shares`,
+  searches: `${NS}:searches`,
   settings: `${NS}:settings`,
   seq: `${NS}:seq`,
 };
+
+/** Pencarian grup yang disimpan — cukup beberapa terakhir saja. */
+const SEARCH_HISTORY_LIMIT = 12;
 
 /* ------------------------------ penyimpanan ------------------------------- */
 
@@ -84,6 +92,7 @@ function ensureSeeded() {
   }
   if (read(KEY.groups, null) === null) write(KEY.groups, []);
   if (read(KEY.shares, null) === null) write(KEY.shares, []);
+  if (read(KEY.searches, null) === null) write(KEY.searches, []);
   if (read(KEY.settings, null) === null) write(KEY.settings, { ...DEFAULT_SETTINGS });
 }
 
@@ -98,6 +107,10 @@ const getGroups = () => {
 const getShares = () => {
   ensureSeeded();
   return read(KEY.shares, []);
+};
+const getSearches = () => {
+  ensureSeeded();
+  return read(KEY.searches, []);
 };
 const getSettings = () => {
   ensureSeeded();
@@ -303,6 +316,54 @@ export const api = {
     return { ok: true, added, skipped, failed };
   },
 
+  /* --------------------------- cari grup facebook ------------------------- */
+
+  /** Bahan isian filter: daftar kategori & lokasi. */
+  async searchCatalog() {
+    return {
+      ok: true,
+      categories: GROUP_SEARCH_CATEGORIES.map((c) => ({ ...c })),
+      locations: [...GROUP_SEARCH_LOCATIONS],
+      popularLocations: [...GROUP_SEARCH_LOCATIONS_POPULER],
+      nationalLocation: { ...GROUP_SEARCH_LOCATION_NASIONAL },
+    };
+  },
+
+  async groupSearches() {
+    return { ok: true, searches: clone(getSearches()) };
+  },
+
+  /** Catat pencarian yang benar-benar dibuka. Kata kunci sama tidak digandakan. */
+  async recordGroupSearch({ query, category, categoryLabel, location, keyword } = {}) {
+    const q = String(query || '').trim();
+    if (!q) fail('Kata kunci pencarian kosong');
+    const entry = {
+      id: nextId(),
+      query: q.slice(0, 120),
+      category: String(category || '').slice(0, 60),
+      categoryLabel: String(categoryLabel || '').slice(0, 60),
+      location: String(location || '').slice(0, 60),
+      keyword: String(keyword || '').slice(0, 60),
+      created_at: nowISO(),
+    };
+    const rest = getSearches().filter((s) => s.query !== entry.query);
+    write(KEY.searches, [entry, ...rest].slice(0, SEARCH_HISTORY_LIMIT));
+    return { ok: true, search: clone(entry) };
+  },
+
+  async deleteGroupSearch(id) {
+    const list = getSearches();
+    const next = list.filter((s) => s.id !== Number(id));
+    if (next.length === list.length) fail('Pencarian tidak ditemukan');
+    write(KEY.searches, next);
+    return { ok: true };
+  },
+
+  async clearGroupSearches() {
+    write(KEY.searches, []);
+    return { ok: true };
+  },
+
   /* ------------------------------- template ------------------------------- */
 
   async templates(platform) {
@@ -406,6 +467,7 @@ export const api = {
         templates: getTemplates(),
         groups: getGroups(),
         shares: getShares(),
+        searches: getSearches(),
       },
     };
   },
@@ -422,10 +484,11 @@ export const api = {
     write(KEY.templates, data.templates);
     write(KEY.groups, sortGroups(data.groups));
     write(KEY.shares, Array.isArray(data.shares) ? data.shares : []);
+    write(KEY.searches, Array.isArray(data.searches) ? data.searches.slice(0, SEARCH_HISTORY_LIMIT) : []);
 
     const maxId = Math.max(
       0,
-      ...[...data.templates, ...data.groups, ...(data.shares || [])].map((x) => Number(x?.id) || 0)
+      ...[...data.templates, ...data.groups, ...(data.shares || []), ...(data.searches || [])].map((x) => Number(x?.id) || 0)
     );
     write(KEY.seq, maxId);
     return { ok: true };

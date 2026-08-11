@@ -27,6 +27,15 @@ const {
   validateSettings,
   SEED_TEMPLATES,
   DEFAULT_SETTINGS,
+  GROUP_SEARCH_CATEGORIES,
+  GROUP_SEARCH_LOCATIONS,
+  GROUP_SEARCH_LOCATIONS_POPULER,
+  GROUP_SEARCH_LOCATION_NASIONAL,
+  GROUP_SEARCH_PROVINSI,
+  buildGroupSearch,
+  buildGroupSearchQuery,
+  facebookGroupSearchUrl,
+  getSearchCategory,
 } = core;
 
 let passed = 0;
@@ -286,7 +295,92 @@ section('Validasi Pengaturan');
   check('platform default dari pengaturan dipakai saat platform tidak disebut', r.targets.length === 2, `${r.targets.length}`);
 }
 
-/* --------------------------- 8. Ketahanan dasar --------------------------- */
+/* -------------------------- 8. Pencarian grup ----------------------------- */
+section('Pencarian Grup Facebook');
+{
+  check('katalog kategori terisi & tiap entri punya id/label/keyword',
+    GROUP_SEARCH_CATEGORIES.length > 5 && GROUP_SEARCH_CATEGORIES.every((c) => c.id && c.label && c.keyword));
+  check('id kategori tidak ada yang kembar',
+    new Set(GROUP_SEARCH_CATEGORIES.map((c) => c.id)).size === GROUP_SEARCH_CATEGORIES.length);
+  check('kota populer semuanya ada di daftar lokasi lengkap',
+    GROUP_SEARCH_LOCATIONS_POPULER.every((k) => GROUP_SEARCH_LOCATIONS.includes(k)));
+  check('daftar lokasi tidak ada yang kembar',
+    new Set(GROUP_SEARCH_LOCATIONS).size === GROUP_SEARCH_LOCATIONS.length);
+  check('pilihan seluruh Indonesia tersedia & memakai kata kunci "Indonesia"',
+    GROUP_SEARCH_LOCATION_NASIONAL.value === 'Indonesia' && /indonesia/i.test(GROUP_SEARCH_LOCATION_NASIONAL.label),
+    JSON.stringify(GROUP_SEARCH_LOCATION_NASIONAL));
+  check('pilihan seluruh Indonesia ikut jadi saran ketik',
+    GROUP_SEARCH_LOCATIONS.includes(GROUP_SEARCH_LOCATION_NASIONAL.value));
+  check('ke-38 provinsi Indonesia terdaftar', GROUP_SEARCH_PROVINSI.length === 38, `${GROUP_SEARCH_PROVINSI.length}`);
+  check('semua provinsi ikut jadi saran ketik',
+    GROUP_SEARCH_PROVINSI.every((p) => GROUP_SEARCH_LOCATIONS.includes(p)));
+  check('provinsi ditulis lengkap, bukan singkatan ambigu',
+    GROUP_SEARCH_PROVINSI.includes('Papua Barat Daya') && GROUP_SEARCH_PROVINSI.includes('Kepulauan Bangka Belitung'));
+  check('getSearchCategory menemukan kategori yang ada', getSearchCategory('gaming')?.keyword === 'gaming');
+  check('getSearchCategory mengembalikan null untuk id ngawur', getSearchCategory('ngawur') === null);
+}
+{
+  check('kategori + lokasi digabung berurutan',
+    buildGroupSearchQuery({ category: 'gaming', location: 'Bandung' }) === 'gaming Bandung',
+    buildGroupSearchQuery({ category: 'gaming', location: 'Bandung' }));
+  check('kata kunci tambahan disisipkan sebelum lokasi',
+    buildGroupSearchQuery({ category: 'jual beli', keyword: 'preloved', location: 'Jakarta' }) === 'jual beli preloved Jakarta');
+  check('awalan ditaruh paling depan',
+    buildGroupSearchQuery({ prefix: 'komunitas', category: 'gaming', location: 'Solo' }) === 'komunitas gaming Solo');
+  check('spasi berlebih dan bagian kosong dirapikan',
+    buildGroupSearchQuery({ category: '  gaming   online ', location: '  ', keyword: '' }) === 'gaming online');
+  check('tanpa isian apa pun menghasilkan teks kosong', buildGroupSearchQuery() === '');
+  check('kata kunci dipotong pada 120 karakter',
+    buildGroupSearchQuery({ keyword: 'a'.repeat(200) }).length === 120);
+}
+{
+  const url = facebookGroupSearchUrl('jual beli & preloved Bandung');
+  check('link menuju tab Grup di pencarian Facebook', url.startsWith('https://www.facebook.com/search/groups/?q='), url);
+  check('karakter khusus & spasi dikodekan aman',
+    url.includes('jual%20beli%20%26%20preloved%20Bandung'), url);
+  check('kata kunci utuh terbaca kembali dari link',
+    new URL(url).searchParams.get('q') === 'jual beli & preloved Bandung');
+}
+{
+  const r = buildGroupSearch({ category: 'gaming', location: 'Bandung' });
+  check('pencarian lengkap berhasil dirakit', r.ok === true, JSON.stringify(r));
+  check('kata kunci utama tanpa awalan', r.query === 'gaming Bandung', r.query);
+  check('link utama sesuai kata kunci utama', r.url === facebookGroupSearchUrl(r.query));
+  check('tersedia beberapa variasi kata kunci', r.variants.length === 4, `${r.variants.length}`);
+  check('variasi pertama sama dengan kata kunci utama', r.variants[0].query === r.query);
+  check('variasi memuat bentuk "komunitas"', r.variants.some((v) => v.query === 'komunitas gaming Bandung'));
+  check('tiap variasi membawa link siap buka', r.variants.every((v) => v.url === facebookGroupSearchUrl(v.query)));
+  check('tidak ada variasi yang kata kuncinya kembar',
+    new Set(r.variants.map((v) => v.query)).size === r.variants.length);
+}
+{
+  const tanpaLokasi = buildGroupSearch({ category: 'kuliner' });
+  check('lokasi boleh dikosongkan', tanpaLokasi.ok && tanpaLokasi.query === 'kuliner', JSON.stringify(tanpaLokasi));
+
+  const nasional = buildGroupSearch({ category: 'jual beli', location: GROUP_SEARCH_LOCATION_NASIONAL.value });
+  check('seluruh Indonesia menghasilkan kata kunci berskala nasional',
+    nasional.ok && nasional.query === 'jual beli Indonesia', JSON.stringify(nasional));
+  check('variasi nasional ikut terbentuk',
+    nasional.variants.some((v) => v.query === 'komunitas jual beli Indonesia'));
+
+  const provinsi = buildGroupSearch({ category: 'otomotif', location: 'Nusa Tenggara Timur' });
+  check('nama provinsi dua-tiga kata tetap utuh di kata kunci',
+    provinsi.query === 'otomotif Nusa Tenggara Timur', provinsi.query);
+  check('spasi pada nama provinsi dikodekan aman di link',
+    provinsi.url.includes('Nusa%20Tenggara%20Timur'), provinsi.url);
+
+  const hanyaKataKunci = buildGroupSearch({ keyword: 'reseller hijab' });
+  check('kata kunci sendiri tanpa kategori tetap bisa dicari',
+    hanyaKataKunci.ok && hanyaKataKunci.query === 'reseller hijab', JSON.stringify(hanyaKataKunci));
+
+  const kosong = buildGroupSearch({});
+  check('filter kosong ditolak dengan pesan yang jelas',
+    !kosong.ok && /kategori/i.test(kosong.error), JSON.stringify(kosong));
+  check('buildGroupSearch tanpa argumen tidak melempar', buildGroupSearch().ok === false);
+  check('spasi saja dianggap kosong', buildGroupSearch({ location: '   ' }).ok === false);
+}
+
+/* --------------------------- 9. Ketahanan dasar --------------------------- */
 section('Ketahanan');
 {
   check('buildShareTargets tanpa argumen tidak melempar', (() => {

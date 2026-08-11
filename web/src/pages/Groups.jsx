@@ -233,7 +233,17 @@ export default function Groups() {
         )}
       </Card>
 
-      <Card title="Tambah Grup" subtitle="Kelompokkan per kategori bisnis supaya bisa mengirim ke sebagian saja">
+      <Card
+        title="Tambah Grup"
+        subtitle="Kelompokkan per kategori bisnis supaya bisa mengirim ke sebagian saja"
+        actions={
+          <Link to="/cari-grup">
+            <Button size="sm" icon="search" data-testid="go-find-groups">
+              Belum Punya Grup? Cari Dulu
+            </Button>
+          </Link>
+        }
+      >
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Nama Grup" required error={errors.name}>
             <Input
@@ -297,6 +307,13 @@ export default function Groups() {
             icon="plug"
             title="Belum ada grup tersimpan"
             message="Tambahkan grup Facebook tempat Anda biasa promosi. Setelah itu, tombol Bagikan akan menyusuri grup-grup ini satu per satu."
+            action={
+              <Link to="/cari-grup" className="inline-block">
+                <Button icon="search" variant="primary" data-testid="empty-find-groups">
+                  Cari Grup di Facebook
+                </Button>
+              </Link>
+            }
           />
         </Card>
       ) : (

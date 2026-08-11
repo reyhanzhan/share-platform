@@ -5,6 +5,7 @@ import { Button } from './components/ui.jsx';
 import { api } from './lib/api.js';
 
 import Share from './pages/Share.jsx';
+import FindGroups from './pages/FindGroups.jsx';
 import Groups from './pages/Groups.jsx';
 import Templates from './pages/Templates.jsx';
 import History from './pages/History.jsx';
@@ -15,6 +16,7 @@ export const useApp = () => useContext(AppCtx);
 
 const NAV = [
   { to: '/', label: 'Bagikan', icon: 'send', end: true },
+  { to: '/cari-grup', label: 'Cari Grup', icon: 'search' },
   { to: '/grup', label: 'Grup Facebook', icon: 'plug' },
   { to: '/template', label: 'Template Pesan', icon: 'message' },
   { to: '/riwayat', label: 'Riwayat', icon: 'history' },
@@ -148,6 +150,7 @@ export default function App() {
 
             <Routes>
               <Route path="/" element={<Share />} />
+              <Route path="/cari-grup" element={<FindGroups />} />
               <Route path="/grup" element={<Groups />} />
               <Route path="/template" element={<Templates />} />
               <Route path="/riwayat" element={<History />} />
