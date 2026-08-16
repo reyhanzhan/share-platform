@@ -136,15 +136,30 @@ end $$;
 --  Supaya daftar di layar orang lain ikut ter-update tanpa perlu
 --  menekan tombol muat ulang.
 
+--  Tiap tabel ditangani sendiri-sendiri. Kalau semuanya dijadikan satu blok,
+--  satu tabel yang KEBETULAN sudah terdaftar akan menggagalkan blok itu dan
+--  tabel-tabel sesudahnya tidak pernah ikut didaftarkan — pembaruan langsung
+--  lalu mati diam-diam untuk sebagian halaman.
+
 do $$
+declare
+  t text;
 begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    alter publication supabase_realtime add table public.groups;
-    alter publication supabase_realtime add table public.presets;
-    alter publication supabase_realtime add table public.templates;
-    alter publication supabase_realtime add table public.shares;
-    alter publication supabase_realtime add table public.settings;
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    return;
   end if;
-exception
-  when duplicate_object then null;  -- sudah terdaftar sebelumnya
+
+  foreach t in array array['groups', 'presets', 'templates', 'shares', 'settings'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      begin
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      exception
+        when others then
+          raise notice 'Tabel % tidak bisa ikut pembaruan langsung: %', t, sqlerrm;
+      end;
+    end if;
+  end loop;
 end $$;
