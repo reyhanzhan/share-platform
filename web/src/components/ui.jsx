@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
+import { REMOTE } from '../lib/store.js';
 
 /* --------------------------------- Button -------------------------------- */
 
@@ -170,6 +171,28 @@ export function Badge({ tone = 'neutral', children, className = '', ...rest }) {
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * Menerangkan apakah data yang dilihat ini dipakai bersama atau berhenti di
+ * perangkat ini saja. Penting ditampilkan: tanpa penanda ini pengguna tidak
+ * punya cara tahu apakah yang mereka tambahkan akan terlihat rekannya.
+ */
+export function SharedBadge({ className = '' }) {
+  return REMOTE.enabled ? (
+    <Badge tone="success" className={className} title="Tersimpan di server — terlihat oleh semua orang, di perangkat mana pun">
+      <Icon name="check" size={11} /> Dipakai bersama
+    </Badge>
+  ) : (
+    <Badge
+      tone="warn"
+      className={className}
+      title="Supabase belum disetel — data hanya tersimpan di browser ini"
+      data-testid="badge-local-only"
+    >
+      <Icon name="warn" size={11} /> Hanya di perangkat ini
+    </Badge>
   );
 }
 

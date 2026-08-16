@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../App.jsx';
 import Icon, { PlatformGlyph } from '../components/Icon.jsx';
@@ -11,11 +11,12 @@ import {
   Field,
   Input,
   Modal,
+  SharedBadge,
   Spinner,
-  Textarea,
   useToast,
 } from '../components/ui.jsx';
-import { api, copyAsync } from '../lib/api.js';
+import { api, watchTables } from '../lib/api.js';
+import { downloadGroupsCsv, downloadSampleCsv, readGroupFile } from '../lib/import-file.js';
 
 const EMPTY = { name: '', category: '', url: '' };
 
@@ -30,8 +31,10 @@ export default function Groups() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [howOpen, setHowOpen] = useState(false);
+  const fileRef = useRef(null);
 
   const load = async () => {
     try {
@@ -44,6 +47,8 @@ export default function Groups() {
 
   useEffect(() => {
     load();
+    // Ikut ter-update begitu rekan menambahkan grup dari perangkat lain
+    return watchTables(['groups'], load);
   }, []);
 
   const grouped = useMemo(() => {
@@ -117,32 +122,46 @@ export default function Groups() {
     }
   };
 
-  const exportList = async () => {
-    const payload = (data?.groups || []).map((g) => ({ name: g.name, category: g.category, url: g.url }));
-    await copyAsync(JSON.stringify(payload));
-    toast.success(`${payload.length} grup disalin — tempel di perangkat/host lain lewat tombol Impor`);
+  const exportList = () => {
+    const rows = (data?.groups || []).map((g) => ({ name: g.name, category: g.category, url: g.url }));
+    downloadGroupsCsv(rows);
+    toast.success(`${rows.length} grup diunduh sebagai CSV — bisa dibuka di Excel`);
+  };
+
+  /** Berkas dipilih → dibaca → ditampilkan dulu isinya sebelum benar-benar diimpor. */
+  const pickFile = async (file) => {
+    if (!file) return;
+    setPreview({ loading: true, filename: file.name });
+    const res = await readGroupFile(file);
+    if (!res.ok) {
+      setPreview(null);
+      toast.error(res.error);
+      return;
+    }
+    setPreview({ filename: file.name, groups: res.groups, problems: res.problems || [] });
   };
 
   const runImport = async () => {
-    let parsed;
+    if (!preview?.groups?.length) return;
+    setImporting(true);
     try {
-      parsed = JSON.parse(importText);
-      if (!Array.isArray(parsed)) throw new Error('bukan daftar');
-    } catch {
-      toast.error('Kode impor tidak valid. Tempel hasil dari tombol "Salin Daftar Grup".');
-      return;
-    }
-    try {
-      const res = await api.importGroups(parsed);
+      const res = await api.importGroups(preview.groups);
       toast.success(`${res.added} grup ditambahkan, ${res.skipped} dilewati karena sudah ada`);
-      if (res.failed?.length) toast.warn(`${res.failed.length} gagal: ${res.failed[0]}`);
-      setImportOpen(false);
-      setImportText('');
+      if (res.failed?.length) toast.warn(`${res.failed.length} baris gagal: ${res.failed[0]}`);
+      closeImport();
       await load();
       await refresh();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setImporting(false);
     }
+  };
+
+  const closeImport = () => {
+    setImportOpen(false);
+    setPreview(null);
+    if (fileRef.current) fileRef.current.value = '';   // supaya berkas yang sama bisa dipilih lagi
   };
 
   if (!data) {
@@ -237,11 +256,14 @@ export default function Groups() {
         title="Tambah Grup"
         subtitle="Kelompokkan per kategori bisnis supaya bisa mengirim ke sebagian saja"
         actions={
-          <Link to="/cari-grup">
-            <Button size="sm" icon="search" data-testid="go-find-groups">
-              Belum Punya Grup? Cari Dulu
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <SharedBadge />
+            <Link to="/cari-grup">
+              <Button size="sm" icon="search" data-testid="go-find-groups">
+                Belum Punya Grup? Cari Dulu
+              </Button>
+            </Link>
+          </div>
         }
       >
         <div className="grid gap-3 sm:grid-cols-3">
@@ -288,7 +310,7 @@ export default function Groups() {
           {total > 0 && (
             <>
               <Button icon="copy" onClick={exportList} data-testid="export-groups">
-                Salin Daftar Grup
+                Unduh CSV
               </Button>
               <Button icon="trash" onClick={() => setConfirmClear(true)} data-testid="clear-groups">
                 Kosongkan
@@ -296,7 +318,7 @@ export default function Groups() {
             </>
           )}
           <Button icon="plus" onClick={() => setImportOpen(true)} data-testid="open-import" className="ml-auto">
-            Impor Daftar
+            Impor CSV / Excel
           </Button>
         </div>
       </Card>
@@ -390,24 +412,111 @@ export default function Groups() {
         )}
       </Modal>
 
-      {/* Impor */}
+      {/* Impor dari berkas CSV / Excel */}
       <Modal
         open={importOpen}
-        onClose={() => setImportOpen(false)}
-        title="Impor Daftar Grup"
+        onClose={closeImport}
+        title="Impor CSV / Excel"
         footer={
           <>
-            <Button onClick={() => setImportOpen(false)}>Batal</Button>
-            <Button variant="primary" icon="check" onClick={runImport} data-testid="run-import">
-              Impor
+            <Button onClick={closeImport} data-testid="cancel-import">
+              Batal
+            </Button>
+            <Button
+              variant="primary"
+              icon="check"
+              loading={importing}
+              disabled={!preview?.groups?.length}
+              onClick={runImport}
+              data-testid="run-import"
+            >
+              {preview?.groups?.length ? `Impor ${preview.groups.length} Grup` : 'Impor'}
             </Button>
           </>
         }
       >
-        <p className="text-xs text-dim mb-2 leading-relaxed">
-          Tempel kode dari tombol <strong>Salin Daftar Grup</strong> di perangkat lain. Grup yang sudah ada tidak akan digandakan.
-        </p>
-        <Textarea rows={6} data-testid="import-text" value={importText} placeholder='[{"name":"…","category":"…","url":"…"}]' onChange={(e) => setImportText(e.target.value)} />
+        <div className="space-y-3">
+          <div className="p-3 rounded-xl surface-2 border hairline">
+            <p className="text-[13px] font-medium">Berkas harus punya 3 kolom</p>
+            <div className="overflow-x-auto mt-2">
+              <table className="text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr className="text-dim">
+                    <th className="border hairline px-2 py-1 text-left font-semibold">nama grup</th>
+                    <th className="border hairline px-2 py-1 text-left font-semibold">kategori</th>
+                    <th className="border hairline px-2 py-1 text-left font-semibold">link</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border hairline px-2 py-1">Jual Beli Jakarta</td>
+                    <td className="border hairline px-2 py-1">Jual Beli</td>
+                    <td className="border hairline px-2 py-1">facebook.com/groups/…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-dim mt-2 leading-relaxed">
+              Baris pertama berisi judul kolom. Urutan kolom bebas selama judulnya benar. Kolom{' '}
+              <strong>kategori</strong> boleh dikosongkan — otomatis masuk kategori Umum.
+            </p>
+            <Button size="sm" icon="copy" className="mt-2" onClick={() => downloadSampleCsv()} data-testid="download-sample">
+              Unduh Berkas Contoh
+            </Button>
+          </div>
+
+          <div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="hidden"
+              data-testid="import-file"
+              onChange={(e) => pickFile(e.target.files?.[0])}
+            />
+            <Button icon="plus" onClick={() => fileRef.current?.click()} data-testid="choose-file" className="w-full justify-center">
+              {preview?.filename ? `Ganti Berkas — ${preview.filename}` : 'Pilih Berkas CSV atau Excel'}
+            </Button>
+          </div>
+
+          {preview?.loading && (
+            <p className="text-[12px] text-dim flex items-center gap-2">
+              <Spinner /> Membaca {preview.filename}…
+            </p>
+          )}
+
+          {preview?.groups && (
+            <div data-testid="import-preview">
+              <p className="text-[13px] font-medium mb-1.5">
+                {preview.groups.length} grup terbaca dari <span className="font-mono text-[11px]">{preview.filename}</span>
+              </p>
+              <div className="max-h-48 overflow-y-auto space-y-1 rounded-xl surface-2 border hairline p-2">
+                {preview.groups.slice(0, 50).map((g, i) => (
+                  <div key={i} className="text-[11px] flex gap-2 items-baseline">
+                    <span className="text-dim tabular-nums shrink-0">{i + 1}.</span>
+                    <span className="font-medium truncate">{g.name}</span>
+                    <Badge tone="info">{g.category || 'Umum'}</Badge>
+                    <span className="text-dim font-mono truncate">{g.url}</span>
+                  </div>
+                ))}
+                {preview.groups.length > 50 && (
+                  <p className="text-[11px] text-dim pt-1">…dan {preview.groups.length - 50} lainnya</p>
+                )}
+              </div>
+              {preview.problems?.length > 0 && (
+                <div className="mt-2 p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/5">
+                  <p className="text-[11px] leading-relaxed">
+                    <strong>{preview.problems.length} baris dilewati:</strong> {preview.problems.slice(0, 3).join('; ')}
+                    {preview.problems.length > 3 ? '…' : ''}
+                  </p>
+                </div>
+              )}
+              <p className="text-[11px] text-dim mt-2">
+                Grup yang linknya sudah terdaftar akan dilewati otomatis — tidak akan digandakan.
+              </p>
+            </div>
+          )}
+        </div>
       </Modal>
 
       <ConfirmDialog
@@ -422,7 +531,7 @@ export default function Groups() {
       <ConfirmDialog
         open={confirmClear}
         title="Kosongkan seluruh daftar grup?"
-        message={`Semua ${total} grup akan dihapus. Sebaiknya salin dulu daftarnya lewat tombol "Salin Daftar Grup".`}
+        message={`Semua ${total} grup akan dihapus — untuk semua orang, di semua perangkat. Sebaiknya unduh dulu daftarnya lewat tombol "Unduh CSV".`}
         confirmLabel="Ya, Kosongkan"
         onConfirm={clearAll}
         onCancel={() => setConfirmClear(false)}

@@ -89,20 +89,37 @@ npm run build && npm run preview
 
 ---
 
-## Tanpa server, tanpa database
+## Data dipakai bersama
 
-Aplikasi ini tidak punya backend sama sekali. Seluruh data — template, grup Facebook, riwayat, pengaturan — tersimpan di **localStorage browser Anda**, seperti aplikasi catatan luring.
+Grup, judul, template, riwayat, dan pengaturan tersimpan di **Supabase** — satu tempat untuk semua orang. Seseorang menambahkan grup dari HP, rekannya membuka website dari laptop, daftarnya sudah ada di sana. Tidak perlu menambahkan ulang di tiap perangkat.
 
-Konsekuensinya, dan ini disengaja:
+Aplikasinya sendiri tetap statis: tidak ada server yang harus Anda jalankan atau rawat. Browser berbicara langsung ke Supabase.
 
-| | |
-|---|---|
-| ✅ | Gratis di hosting statis mana pun, buka seketika, tidak ada server yang bisa mati |
-| ✅ | Data Anda tidak pernah meninggalkan perangkat — tidak ada yang bisa kami lihat |
-| ⚠️ | Data melekat per-perangkat & per-browser. Daftar grup di laptop tidak muncul di HP |
-| ⚠️ | Membersihkan data situs di browser akan menghapusnya |
+### Menyiapkannya (sekali saja, ±5 menit)
 
-Untuk memindahkan data antar perangkat, pakai tombol **Salin Daftar Grup** dan **Impor Daftar** di menu Grup Facebook.
+1. Buat project gratis di [supabase.com](https://supabase.com)
+2. Menu **SQL Editor** → tempel seluruh isi [`supabase/schema.sql`](supabase/schema.sql) → **Run**
+3. Menu **Project Settings → API** → salin **Project URL** dan kunci **anon public**
+4. Salin `web/.env.example` menjadi `web/.env`, isi kedua nilainya:
+
+```
+VITE_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
+VITE_SUPABASE_ANON_KEY=…
+```
+
+5. Sudah online di Vercel? Masukkan dua nilai yang sama di **Vercel → Settings → Environment Variables**, lalu deploy ulang.
+
+Kunci **anon** memang dirancang untuk terbaca dari browser — itu perannya. Yang tidak boleh dipakai di sini adalah kunci **service_role**; aplikasi akan menolaknya dan memberi tahu Anda.
+
+### Kalau kuncinya belum diisi
+
+Aplikasi tetap jalan, hanya saja data berhenti di browser masing-masing (`localStorage`). Ada pemberitahuan kuning di atas setiap halaman dan penanda **"Hanya di perangkat ini"** di sebelah daftar yang bersangkutan, supaya tidak ada yang keliru mengira datanya sudah dibagi.
+
+### Siapa yang boleh mengubah
+
+Sesuai rancangan saat ini: **siapa saja yang membuka website**, tanpa login. Itu artinya siapa pun yang tahu alamatnya juga bisa menghapus. Kalau suatu saat perlu dikunci, ubah policy `sharehub_publik` di bagian bawah `supabase/schema.sql`.
+
+Perubahan dari orang lain **langsung muncul** tanpa perlu muat ulang — daftar grup, judul, template, dan riwayat ikut menyesuaikan begitu ada yang menambah atau menghapus.
 
 ---
 
@@ -125,7 +142,7 @@ Rewrite SPA sudah diatur supaya rute seperti `/grup` tetap terbuka saat di-refre
 |---|---|
 | **Bagikan** | Halaman utama: tempel link, susun caption, **satu tombol** yang menyusuri semua tujuan, penanda mana yang sudah dibagikan |
 | **Cari Grup** | Cari grup Facebook baru dengan filter **kategori** (Gaming, Jual Beli, Kuliner, Otomotif, …) dan **lokasi** (Seluruh Indonesia, kota, atau provinsi). Kata kuncinya dirakit, pencarian grup Facebook dibuka di tab baru, dan grup yang cocok bisa langsung disimpan ke daftar |
-| **Grup Facebook** | Daftar grup (nama, kategori bisnis, link) + panduan cara mendapatkan link. Bisa filter per kategori, salin/impor daftar antar perangkat |
+| **Grup Facebook** | Daftar grup (nama, kategori bisnis, link) + panduan cara mendapatkan link. Bisa filter per kategori, **impor dari CSV/Excel** dan unduh kembali sebagai CSV |
 | **Template Pesan** | Format pesan per platform. Tulis bebas seperti mengetik chat; isian otomatis ditulis Bahasa Indonesia dalam kurung siku: `[Judul]` `[Deskripsi]` `[Link]` `[Brand]` `[Tanggal]` `[Jam]` |
 | **Riwayat** | Catatan link apa saja yang pernah dibagikan dan ke platform mana |
 | **Pengaturan** | Nama brand, platform yang tercentang secara default, tema gelap/terang |
@@ -169,9 +186,9 @@ Contoh link berbagi platform lain yang bisa langsung dipakai:
 ## Pengujian
 
 ```bash
-npm test               # 89 uji logika inti (murni, tanpa browser)
+npm test               # 151 uji logika inti (murni, tanpa browser)
 npm run build
-npm run test:e2e       # 96 uji antarmuka di browser sungguhan (butuh Chrome)
+npm run test:e2e       # 114 uji antarmuka di browser sungguhan (butuh Chrome)
 npm run test:platform  # 14 uji ke server WhatsApp/Facebook/Instagram/TikTok asli
 ```
 
@@ -190,23 +207,60 @@ Keduanya memakai database sementara, jadi data Anda tidak tersentuh.
 ```
 Share Hub/
 ├── vercel.json                # konfigurasi deploy statis
-├── web/src/
-│   ├── App.jsx                # layout & navigasi
-│   ├── pages/
-│   │   ├── Share.jsx          # halaman utama
-│   │   ├── FindGroups.jsx     # cari grup: filter kategori & lokasi
-│   │   ├── Groups.jsx         # grup Facebook
-│   │   ├── Templates.jsx
-│   │   ├── History.jsx
-│   │   └── Settings.jsx
-│   ├── components/            # UI kit, ikon, error boundary
-│   └── lib/
-│       ├── core.js            # ← logika murni: platform, caption, validasi
-│       └── api.js             # penyimpanan localStorage + helper clipboard
+├── supabase/schema.sql        # ← tabel + izin akses, jalankan sekali di Supabase
+├── web/
+│   ├── .env.example           # contoh pengisian kunci Supabase
+│   └── src/
+│       ├── App.jsx            # layout & navigasi
+│       ├── pages/
+│       │   ├── Share.jsx      # halaman utama + judul tersimpan bersama
+│       │   ├── FindGroups.jsx # cari grup: filter kategori & lokasi
+│       │   ├── Groups.jsx     # grup Facebook + impor CSV/Excel
+│       │   ├── Templates.jsx
+│       │   ├── History.jsx
+│       │   └── Settings.jsx
+│       ├── components/        # UI kit, ikon, error boundary
+│       └── lib/
+│           ├── core.js        # ← logika murni: platform, caption, validasi, pembaca CSV
+│           ├── store.js       # ← satu-satunya yang tahu data disimpan di mana
+│           ├── api.js         # aturan main aplikasi + helper clipboard
+│           └── import-file.js # baca berkas CSV/Excel, unduh CSV
 └── tests/                     # uji logika, E2E browser, & platform asli
 ```
 
-`core.js` sengaja bebas dari browser & penyimpanan supaya bisa diuji langsung dari Node.
+Pembagian tanggung jawabnya:
+
+- **`core.js`** — bebas dari browser, penyimpanan, dan jaringan. Bisa diuji langsung dari Node.
+- **`store.js`** — satu-satunya berkas yang tahu data ada di Supabase atau di localStorage. Menyediakan operasi baris yang sama untuk keduanya.
+- **`api.js`** — seluruh aturan main (validasi, anti-duplikat, warisan template default) tinggal di sini, sekali saja, dipakai untuk kedua tempat penyimpanan.
+
+---
+
+## Impor grup dari CSV atau Excel
+
+Menu **Grup Facebook** → tombol **Impor CSV / Excel**. Berkasnya cukup punya tiga kolom:
+
+| nama grup | kategori | link |
+|---|---|---|
+| Jual Beli Jakarta | Jual Beli | https://www.facebook.com/groups/jualbelijakarta |
+| Komunitas Fashion Bandung | Fashion | https://www.facebook.com/groups/fashionbandung |
+| Info Loker Surabaya | Lowongan Kerja | https://www.facebook.com/share/g/1A2b3C4d5E |
+
+Yang sudah diperhitungkan supaya berkas dari dunia nyata tetap terbaca:
+
+- **Urutan kolom bebas** selama judulnya benar. `link` boleh di kolom pertama.
+- Judul kolom yang dikenali: `nama grup`/`nama`/`grup`/`name`, `kategori`/`category`/`jenis`, `link`/`url`/`tautan`/`alamat`.
+- **Tanpa baris judul** pun bisa — urutannya dianggap nama, kategori, link.
+- **Titik koma** sebagai pemisah ikut terbaca — itu yang dipakai Excel berbahasa Indonesia.
+- **BOM** dari Excel dibuang, jadi judul kolom pertama tetap cocok.
+- Koma di dalam sel bertanda kutip tidak memecah kolom.
+- **Kategori boleh kosong** → masuk kategori Umum.
+- Baris tanpa link dilewati dan dilaporkan nomornya, sisanya tetap diimpor.
+- Grup yang linknya sudah terdaftar dilewati — tidak digandakan.
+
+Isi berkas **ditampilkan dulu** sebelum benar-benar disimpan, jadi salah kolom ketahuan sebelum data masuk. Tombol **Unduh Berkas Contoh** menyiapkan CSV yang formatnya sudah benar, dan **Unduh CSV** mengambil daftar yang ada sekarang.
+
+Format `.xls` lama (biner, sebelum Excel 2007) tidak didukung — simpan ulang sebagai `.xlsx` atau `.csv`.
 
 ---
 
@@ -284,4 +338,13 @@ Kurung siku lain dibiarkan apa adanya, jadi menulis `Harga [murah] banget` tetap
 
 ## Konfigurasi
 
-Tidak ada variabel lingkungan yang perlu diatur — aplikasi ini statis sepenuhnya.
+Dua variabel lingkungan, keduanya untuk Supabase:
+
+| Variabel | Isi |
+|---|---|
+| `VITE_SUPABASE_URL` | Project URL, mis. `https://xxxxxxxxxxxx.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Kunci **anon public** — bukan `service_role` |
+
+Diisi di `web/.env` saat mengembangkan, dan di **Vercel → Settings → Environment Variables** untuk yang sudah online. Contoh pengisiannya ada di `web/.env.example`.
+
+Dikosongkan pun aplikasi tetap berjalan — data hanya berhenti di browser masing-masing, dan aplikasi memberi tahu hal itu di setiap halaman.

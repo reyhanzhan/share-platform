@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -588,35 +589,60 @@ async function run(page) {
     return h.untilText(/Jual Beli Jakarta Pusat/);
   });
 
-  await tryCheck('Tombol "Salin Daftar Grup" menyalin data yang bisa diimpor', async () => {
-    await h.resetSpies();
+  await tryCheck('Tombol "Unduh CSV" menyebut jumlah grup yang benar', async () => {
+    const onScreen = await page.$$eval('[data-testid^="group-"]', (els) => els.filter((e) => /^group-\d+$/.test(e.dataset.testid)).length);
     const mark = await h.toastMark();
     await h.click('export-groups');
-    await h.toast(mark);
-    const copied = await h.lastCopied();
-    try {
-      const parsed = JSON.parse(copied);
-      const onScreen = await page.$$eval('[data-testid^="group-"]', (els) => els.filter((e) => /^group-\d+$/.test(e.dataset.testid)).length);
-      // Dua bentuk link sama-sama sah: alamat grup dan link berbagi pendek
-      const validUrl = (u) => /^https:\/\/www\.facebook\.com\/(groups|share\/g)\//.test(String(u));
-      const valid = Array.isArray(parsed) && parsed.length === onScreen && parsed.every((g) => g.name && validUrl(g.url));
-      return valid || `di layar ${onScreen}, tersalin ${Array.isArray(parsed) ? parsed.length : '?'}: ${copied.slice(0, 80)}`;
-    } catch {
-      return `bukan JSON: ${copied.slice(0, 80)}`;
-    }
+    const t = await h.toast(mark);
+    const jumlah = Number((t?.text || '').match(/(\d+) grup diunduh/i)?.[1]);
+    return jumlah === onScreen || `di layar ${onScreen}, di notifikasi ${jumlah} — toast: ${t?.text}`;
   });
 
-  await tryCheck('Impor daftar melewati grup yang sudah ada', async () => {
+  /*
+   * Impor sekarang lewat berkas, bukan tempel teks. Berkas uji ditulis ke
+   * folder sementara lalu disodorkan ke <input type="file"> seperti pengguna
+   * memilihnya dari komputernya sendiri.
+   */
+  await tryCheck('Impor CSV menambah grup baru & melewati yang sudah ada', async () => {
+    const csvPath = path.join(os.tmpdir(), 'sharehub-uji-impor.csv');
+    fs.writeFileSync(
+      csvPath,
+      [
+        'nama grup,kategori,link',
+        'Grup Impor Baru,Elektronik,https://www.facebook.com/groups/imporbaru',
+        'Sudah Ada,Fashion,https://www.facebook.com/groups/jualbelijkt',
+      ].join('\n')
+    );
+
     await h.click('open-import');
-    await h.visible('import-text');
-    await h.type('import-text', JSON.stringify([
-      { name: 'Grup Impor Baru', category: 'Elektronik', url: 'https://www.facebook.com/groups/imporbaru' },
-      { name: 'Sudah Ada', category: 'Fashion', url: 'https://www.facebook.com/groups/jualbelijkt' },
-    ]));
+    const input = await page.$('[data-testid="import-file"]');
+    if (!input) return 'kolom pilih berkas tidak ditemukan';
+    await input.uploadFile(csvPath);
+
+    // Isi berkas ditampilkan dulu sebelum benar-benar diimpor
+    if (!(await h.visible('import-preview'))) return 'pratinjau isi berkas tidak muncul';
+
     const mark = await h.toastMark();
     await h.click('run-import');
     const t = await h.toast(mark);
+    fs.rmSync(csvPath, { force: true });
     return (!!t && /1 grup ditambahkan, 1 dilewati/i.test(t.text)) || `toast: ${JSON.stringify(t)}`;
+  });
+
+  await tryCheck('Berkas selain CSV/Excel ditolak dengan pesan yang jelas', async () => {
+    const badPath = path.join(os.tmpdir(), 'sharehub-uji-salah.json');
+    fs.writeFileSync(badPath, '[]');
+    await h.click('open-import');
+    const input = await page.$('[data-testid="import-file"]');
+    if (!input) return 'kolom pilih berkas tidak ditemukan';
+    const mark = await h.toastMark();
+    await input.uploadFile(badPath);
+    const t = await h.toast(mark);
+    fs.rmSync(badPath, { force: true });
+    const ok = !!t && t.tone !== 'success' && /\.csv|excel/i.test(t.text);
+    // Tutup dialognya, kalau tidak pengujian berikutnya terhalang lapisan gelap
+    await h.click('cancel-import').catch(() => {});
+    return ok || `toast: ${JSON.stringify(t)}`;
   });
 
   /* ------------------- 4c. Antrean berbagi termasuk grup ---------------------- */

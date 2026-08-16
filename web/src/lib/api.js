@@ -1,13 +1,16 @@
 /**
  * ============================================================
- *  PENYIMPANAN & "API" LOKAL — semua di dalam browser
+ *  ATURAN MAIN APLIKASI — di atas penyimpanan bersama
  * ============================================================
- *  Tidak ada server. Data tersimpan di localStorage perangkat ini,
- *  persis seperti aplikasi catatan luring.
+ *  Semua pemeriksaan dan aturan tinggal di sini. Soal DI MANA
+ *  data disimpan diurus store.js: Supabase bila kuncinya sudah
+ *  diisi (data dipakai bersama semua orang, di perangkat mana
+ *  pun), atau localStorage bila belum (data berhenti di
+ *  perangkat itu saja).
  *
- *  Bentuk fungsinya sengaja dibuat async & menyerupai REST supaya
- *  halaman-halaman UI tidak perlu diubah, dan supaya suatu saat
- *  gampang dipindah kembali ke server sungguhan bila diperlukan.
+ *  Bentuk fungsinya tetap async & menyerupai REST, persis
+ *  seperti sebelumnya — halaman-halaman UI tidak perlu tahu
+ *  penyimpanannya sudah berpindah.
  */
 import {
   DEFAULT_SETTINGS,
@@ -27,53 +30,18 @@ import {
   renderTemplate,
   templateVars,
   validateLink,
+  validatePreset,
   validateSettings,
   validateTemplate,
 } from './core.js';
+import { REMOTE, store, watchTables } from './store.js';
 
-const NS = 'sharehub';
-const KEY = {
-  templates: `${NS}:templates`,
-  groups: `${NS}:groups`,
-  shares: `${NS}:shares`,
-  searches: `${NS}:searches`,
-  settings: `${NS}:settings`,
-  seq: `${NS}:seq`,
-};
+export { REMOTE, watchTables };
 
 /** Pencarian grup yang disimpan — cukup beberapa terakhir saja. */
 const SEARCH_HISTORY_LIMIT = 12;
-
-/* ------------------------------ penyimpanan ------------------------------- */
-
-function read(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch (err) {
-    // Kuota penuh atau mode privat yang memblokir penyimpanan
-    throw new Error(
-      `Gagal menyimpan ke penyimpanan browser (${err.name}). Coba kosongkan riwayat lama, atau matikan mode penyamaran.`
-    );
-  }
-}
-
-function nextId() {
-  const n = Number(read(KEY.seq, 0)) + 1;
-  write(KEY.seq, n);
-  return n;
-}
+/** Riwayat berbagi yang disimpan. */
+const SHARE_HISTORY_LIMIT = 500;
 
 const nowISO = () => new Date().toISOString();
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -81,46 +49,42 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-/** Isi data awal sekali saja saat pertama kali dibuka. */
-function ensureSeeded() {
-  if (read(KEY.templates, null) === null) {
-    const ts = nowISO();
-    write(
-      KEY.templates,
-      SEED_TEMPLATES.map((t) => ({ id: nextId(), ...t, created_at: ts, updated_at: ts }))
-    );
+/**
+ * Template bawaan disisipkan lewat schema.sql saat memakai Supabase.
+ * Untuk penyimpanan lokal, penyisipannya dilakukan di sini — sekali saja,
+ * saat tabelnya benar-benar masih kosong.
+ */
+let seeding = null;
+async function getTemplates() {
+  const rows = await store.list('templates');
+  if (rows.length) return rows;
+  if (REMOTE.enabled) return rows;   // kosong berarti memang sengaja dikosongkan
+
+  // Satu proses penyemaian saja meski dipanggil beberapa kali sekaligus.
+  if (!seeding) {
+    seeding = (async () => {
+      for (const t of SEED_TEMPLATES) await store.insert('templates', { ...t });
+      return store.list('templates');
+    })().finally(() => {
+      seeding = null;
+    });
   }
-  if (read(KEY.groups, null) === null) write(KEY.groups, []);
-  if (read(KEY.shares, null) === null) write(KEY.shares, []);
-  if (read(KEY.searches, null) === null) write(KEY.searches, []);
-  if (read(KEY.settings, null) === null) write(KEY.settings, { ...DEFAULT_SETTINGS });
+  return seeding;
 }
 
-const getTemplates = () => {
-  ensureSeeded();
-  return read(KEY.templates, []);
-};
-const getGroups = () => {
-  ensureSeeded();
-  return read(KEY.groups, []);
-};
-const getShares = () => {
-  ensureSeeded();
-  return read(KEY.shares, []);
-};
-const getSearches = () => {
-  ensureSeeded();
-  return read(KEY.searches, []);
-};
-const getSettings = () => {
-  ensureSeeded();
-  return { ...DEFAULT_SETTINGS, ...read(KEY.settings, {}) };
-};
+const getGroups = () => store.list('groups');
+const getPresets = () => store.list('presets');
+const getShares = () => store.list('shares', { order: 'created_at', ascending: false });
+const getSearches = () => store.list('searches', { order: 'created_at', ascending: false });
+
+async function getSettings() {
+  const saved = await store.settings();
+  return { ...DEFAULT_SETTINGS, ...saved };
+}
 
 /* -------------------------------- statistik ------------------------------- */
 
-function shareStats() {
-  const shares = getShares();
+function shareStats(shares) {
   const perPlatform = {};
   for (const s of shares) for (const p of s.platforms || []) perPlatform[p] = (perPlatform[p] || 0) + 1;
   const today = new Date().toISOString().slice(0, 10);
@@ -131,28 +95,54 @@ function shareStats() {
   };
 }
 
-function groupCategories() {
+function groupCategories(groups) {
   const counts = new Map();
-  for (const g of getGroups()) counts.set(g.category, (counts.get(g.category) || 0) + 1);
-  return [...counts.entries()].map(([category, count]) => ({ category, count })).sort((a, b) => a.category.localeCompare(b.category));
+  for (const g of groups) counts.set(g.category, (counts.get(g.category) || 0) + 1);
+  return [...counts.entries()]
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => a.category.localeCompare(b.category));
 }
+
+/** Bentuk baris pencarian di database (category_label) ke bentuk yang dipakai UI. */
+const toSearch = (row) => ({
+  id: row.id,
+  query: row.query,
+  category: row.category,
+  categoryLabel: row.category_label ?? row.categoryLabel ?? '',
+  location: row.location,
+  keyword: row.keyword,
+  created_at: row.created_at,
+});
 
 /* ---------------------------------- API ----------------------------------- */
 
 export const api = {
   async health() {
-    return { ok: true, service: 'share-hub', version: '3.0.0', storage: 'localStorage' };
+    return {
+      ok: true,
+      service: 'share-hub',
+      version: '3.1.0',
+      storage: REMOTE.enabled ? 'supabase' : 'localStorage',
+      shared: REMOTE.enabled,
+    };
+  },
+
+  /** Status penyimpanan — dipakai untuk memberi tahu pengguna data ini bersama atau tidak. */
+  async storageStatus() {
+    return { ok: true, shared: REMOTE.enabled, problem: REMOTE.problem };
   },
 
   async overview() {
+    const [settings, shares, groups] = await Promise.all([getSettings(), getShares(), getGroups()]);
     return {
       ok: true,
-      settings: getSettings(),
+      settings,
       platforms: platformCatalog(),
-      stats: shareStats(),
-      recent: getShares().slice(0, 5),
-      groupCount: getGroups().length,
-      groupCategories: groupCategories(),
+      stats: shareStats(shares),
+      recent: shares.slice(0, 5),
+      groupCount: groups.length,
+      groupCategories: groupCategories(groups),
+      shared: REMOTE.enabled,
     };
   },
 
@@ -163,23 +153,16 @@ export const api = {
   /* --------------------------------- share -------------------------------- */
 
   async buildShare({ title, description, link, platforms, captions } = {}) {
-    const res = buildShareTargets({
-      title,
-      description,
-      link,
-      platforms,
-      captions,
-      templates: getTemplates(),
-      settings: getSettings(),
-    });
+    const [templates, settings] = await Promise.all([getTemplates(), getSettings()]);
+    const res = buildShareTargets({ title, description, link, platforms, captions, templates, settings });
     if (!res.ok) fail(res.error);
     return { ok: true, link: res.link, targets: res.targets };
   },
 
   async caption({ platform, title, description, link } = {}) {
     if (platform && platform !== 'all' && !hasPlatform(platform)) fail(`Platform "${platform}" tidak dikenal`);
-    const settings = getSettings();
-    const caption = buildCaption(getTemplates(), platform || 'all', {
+    const [templates, settings] = await Promise.all([getTemplates(), getSettings()]);
+    const caption = buildCaption(templates, platform || 'all', {
       title: title || 'Judul Siaran Contoh',
       description: description || '',
       link: link || 'https://contoh.com/live/abc123',
@@ -191,60 +174,119 @@ export const api = {
   async recordShare({ title, description, link, caption, platforms } = {}) {
     const check = validateLink(link);
     if (!check.ok) fail(check.error);
-    const share = {
-      id: nextId(),
+    const share = await store.insert('shares', {
       title: String(title || '').slice(0, 300),
       description: String(description || '').slice(0, 2000),
       link: check.link,
       caption: String(caption || '').slice(0, 4000),
       platforms: (Array.isArray(platforms) ? platforms : []).filter(hasPlatform),
       created_at: nowISO(),
-    };
-    write(KEY.shares, [share, ...getShares()].slice(0, 500));
+    });
+    await trimHistory();
     return { ok: true, share: clone(share) };
   },
 
   async recordPlatform(id, platform) {
     if (!hasPlatform(platform)) fail(`Platform "${platform}" tidak dikenal`);
-    const shares = getShares();
-    const found = shares.find((s) => s.id === Number(id));
+    const shares = await getShares();
+    const found = shares.find((s) => Number(s.id) === Number(id));
     if (!found) fail('Catatan tidak ditemukan');
-    if (!found.platforms.includes(platform)) found.platforms = [...found.platforms, platform];
-    write(KEY.shares, shares);
-    return { ok: true, share: clone(found) };
+    const platforms = found.platforms || [];
+    if (platforms.includes(platform)) return { ok: true, share: clone(found) };
+    const updated = await store.update('shares', found.id, { platforms: [...platforms, platform] });
+    return { ok: true, share: clone(updated || { ...found, platforms: [...platforms, platform] }) };
   },
 
   /* -------------------------------- riwayat ------------------------------- */
 
   async shares(limit = 100) {
-    return { ok: true, shares: getShares().slice(0, Number(limit) || 100), stats: shareStats() };
+    const all = await getShares();
+    return { ok: true, shares: clone(all.slice(0, Number(limit) || 100)), stats: shareStats(all) };
   },
 
   async share(id) {
-    const found = getShares().find((s) => s.id === Number(id));
+    const found = (await getShares()).find((s) => Number(s.id) === Number(id));
     if (!found) fail('Catatan tidak ditemukan');
     return { ok: true, share: clone(found) };
   },
 
   async deleteShare(id) {
-    const shares = getShares();
-    const next = shares.filter((s) => s.id !== Number(id));
-    if (next.length === shares.length) fail('Catatan tidak ditemukan');
-    write(KEY.shares, next);
+    const removed = await store.remove('shares', id);
+    if (!removed) fail('Catatan tidak ditemukan');
     return { ok: true };
   },
 
   async clearShares() {
-    write(KEY.shares, []);
+    await store.clear('shares');
+    return { ok: true };
+  },
+
+  /* ------------------------ judul & deskripsi bersama ---------------------- */
+  /*
+   * Sekali ditambahkan, judul & deskripsi ini bisa dipakai siapa saja tanpa
+   * perlu mengetik ulang — itulah gunanya disimpan di server, bukan di
+   * masing-masing browser.
+   */
+
+  async presets() {
+    const rows = await getPresets();
+    return { ok: true, presets: clone(sortPresets(rows)) };
+  },
+
+  async createPreset({ title, description } = {}) {
+    const errors = validatePreset({ title, description });
+    if (errors.length) fail(errors.join(', '));
+
+    const cleanTitle = String(title).trim();
+    const cleanDesc = String(description || '').trim();
+
+    const existing = await getPresets();
+    const dup = existing.find((p) => p.title.toLowerCase() === cleanTitle.toLowerCase());
+    if (dup) fail(`Judul "${cleanTitle}" sudah ada dalam daftar`);
+
+    try {
+      const preset = await store.insert('presets', { title: cleanTitle, description: cleanDesc });
+      return { ok: true, preset: clone(preset) };
+    } catch (err) {
+      // Orang lain menyimpan judul yang sama pada saat bersamaan
+      if (err.message === 'DUPLIKAT') fail(`Judul "${cleanTitle}" baru saja ditambahkan orang lain`);
+      throw err;
+    }
+  },
+
+  async updatePreset(id, { title, description } = {}) {
+    const presets = await getPresets();
+    const found = presets.find((p) => Number(p.id) === Number(id));
+    if (!found) fail('Judul tidak ditemukan');
+
+    const next = { title: title ?? found.title, description: description ?? found.description };
+    const errors = validatePreset(next);
+    if (errors.length) fail(errors.join(', '));
+
+    const cleanTitle = String(next.title).trim();
+    const clash = presets.find((p) => p.title.toLowerCase() === cleanTitle.toLowerCase() && Number(p.id) !== Number(found.id));
+    if (clash) fail(`Judul "${cleanTitle}" sudah dipakai`);
+
+    const updated = await store.update('presets', found.id, {
+      title: cleanTitle,
+      description: String(next.description || '').trim(),
+    });
+    return { ok: true, preset: clone(updated || found) };
+  },
+
+  async deletePreset(id) {
+    const removed = await store.remove('presets', id);
+    if (!removed) fail('Judul tidak ditemukan');
     return { ok: true };
   },
 
   /* ----------------------------- grup facebook ---------------------------- */
 
   async groups(category) {
-    const all = getGroups();
-    const list = category ? all.filter((g) => g.category === category) : all;
-    return { ok: true, groups: clone(list), categories: groupCategories() };
+    const all = await getGroups();
+    const sorted = sortGroups(all);
+    const list = category ? sorted.filter((g) => g.category === category) : sorted;
+    return { ok: true, groups: clone(list), categories: groupCategories(all) };
   },
 
   async createGroup({ name, category, url } = {}) {
@@ -257,19 +299,22 @@ export const api = {
     const norm = normalizeGroupUrl(url);
     if (!norm.ok) fail(norm.error);
 
-    const groups = getGroups();
+    const groups = await getGroups();
     const dup = groups.find((g) => g.url === norm.url);
     if (dup) fail(`Grup ini sudah ada dalam daftar dengan nama "${dup.name}"`);
 
-    const ts = nowISO();
-    const group = { id: nextId(), name: cleanName, category: cat, url: norm.url, created_at: ts, updated_at: ts };
-    write(KEY.groups, sortGroups([...groups, group]));
-    return { ok: true, group: clone(group) };
+    try {
+      const group = await store.insert('groups', { name: cleanName, category: cat, url: norm.url });
+      return { ok: true, group: clone(group) };
+    } catch (err) {
+      if (err.message === 'DUPLIKAT') fail('Grup ini sudah ada dalam daftar');
+      throw err;
+    }
   },
 
   async updateGroup(id, { name, category, url } = {}) {
-    const groups = getGroups();
-    const found = groups.find((g) => g.id === Number(id));
+    const groups = await getGroups();
+    const found = groups.find((g) => Number(g.id) === Number(id));
     if (!found) fail('Grup tidak ditemukan');
 
     const cleanName = String(name ?? found.name).trim();
@@ -278,27 +323,29 @@ export const api = {
     const norm = normalizeGroupUrl(url ?? found.url);
     if (!norm.ok) fail(norm.error);
 
-    const clash = groups.find((g) => g.url === norm.url && g.id !== found.id);
+    const clash = groups.find((g) => g.url === norm.url && Number(g.id) !== Number(found.id));
     if (clash) fail(`Link ini sudah dipakai grup "${clash.name}"`);
 
-    Object.assign(found, { name: cleanName, category: cat, url: norm.url, updated_at: nowISO() });
-    write(KEY.groups, sortGroups(groups));
-    return { ok: true, group: clone(found) };
+    const updated = await store.update('groups', found.id, { name: cleanName, category: cat, url: norm.url });
+    return { ok: true, group: clone(updated || found) };
   },
 
   async deleteGroup(id) {
-    const groups = getGroups();
-    const next = groups.filter((g) => g.id !== Number(id));
-    if (next.length === groups.length) fail('Grup tidak ditemukan');
-    write(KEY.groups, next);
+    const removed = await store.remove('groups', id);
+    if (!removed) fail('Grup tidak ditemukan');
     return { ok: true };
   },
 
   async clearGroups() {
-    write(KEY.groups, []);
+    await store.clear('groups');
     return { ok: true };
   },
 
+  /**
+   * Memasukkan banyak grup sekaligus (dari berkas CSV/Excel).
+   * Baris yang bermasalah dilaporkan satu per satu — impor tidak dibatalkan
+   * seluruhnya hanya karena ada satu baris yang salah.
+   */
   async importGroups(list) {
     if (!Array.isArray(list)) fail('Data impor harus berupa daftar');
     let added = 0;
@@ -330,44 +377,50 @@ export const api = {
   },
 
   async groupSearches() {
-    return { ok: true, searches: clone(getSearches()) };
+    const rows = await getSearches();
+    return { ok: true, searches: rows.map(toSearch) };
   },
 
   /** Catat pencarian yang benar-benar dibuka. Kata kunci sama tidak digandakan. */
   async recordGroupSearch({ query, category, categoryLabel, location, keyword } = {}) {
     const q = String(query || '').trim();
     if (!q) fail('Kata kunci pencarian kosong');
-    const entry = {
-      id: nextId(),
+
+    const existing = await getSearches();
+    const previous = existing.find((s) => s.query === q.slice(0, 120));
+    if (previous) await store.remove('searches', previous.id);
+
+    const entry = await store.insert('searches', {
       query: q.slice(0, 120),
       category: String(category || '').slice(0, 60),
-      categoryLabel: String(categoryLabel || '').slice(0, 60),
+      category_label: String(categoryLabel || '').slice(0, 60),
       location: String(location || '').slice(0, 60),
       keyword: String(keyword || '').slice(0, 60),
       created_at: nowISO(),
-    };
-    const rest = getSearches().filter((s) => s.query !== entry.query);
-    write(KEY.searches, [entry, ...rest].slice(0, SEARCH_HISTORY_LIMIT));
-    return { ok: true, search: clone(entry) };
+    });
+
+    // Sisakan yang terbaru saja
+    const after = await getSearches();
+    for (const old of after.slice(SEARCH_HISTORY_LIMIT)) await store.remove('searches', old.id);
+
+    return { ok: true, search: toSearch(entry) };
   },
 
   async deleteGroupSearch(id) {
-    const list = getSearches();
-    const next = list.filter((s) => s.id !== Number(id));
-    if (next.length === list.length) fail('Pencarian tidak ditemukan');
-    write(KEY.searches, next);
+    const removed = await store.remove('searches', id);
+    if (!removed) fail('Pencarian tidak ditemukan');
     return { ok: true };
   },
 
   async clearGroupSearches() {
-    write(KEY.searches, []);
+    await store.clear('searches');
     return { ok: true };
   },
 
   /* ------------------------------- template ------------------------------- */
 
   async templates(platform) {
-    const all = getTemplates();
+    const all = await getTemplates();
     const list = platform ? all.filter((t) => t.platform === platform) : all;
     return {
       ok: true,
@@ -380,17 +433,20 @@ export const api = {
   async createTemplate({ platform, name, body, is_default } = {}) {
     const errors = validateTemplate({ platform, name, body });
     if (errors.length) fail(errors.join(', '));
-    const templates = getTemplates();
-    if (is_default) for (const t of templates) if (t.platform === platform) t.is_default = false;
-    const ts = nowISO();
-    const tpl = { id: nextId(), platform, name: String(name).trim(), body, is_default: !!is_default, created_at: ts, updated_at: ts };
-    write(KEY.templates, [...templates, tpl]);
+    // Satu platform hanya boleh punya satu template default
+    if (is_default) await store.updateWhere('templates', { platform }, { is_default: false });
+    const tpl = await store.insert('templates', {
+      platform,
+      name: String(name).trim(),
+      body,
+      is_default: !!is_default,
+    });
     return { ok: true, template: clone(tpl) };
   },
 
   async updateTemplate(id, { platform, name, body, is_default } = {}) {
-    const templates = getTemplates();
-    const found = templates.find((t) => t.id === Number(id));
+    const templates = await getTemplates();
+    const found = templates.find((t) => Number(t.id) === Number(id));
     if (!found) fail('Template tidak ditemukan');
 
     const next = {
@@ -402,34 +458,34 @@ export const api = {
     const errors = validateTemplate(next);
     if (errors.length) fail(errors.join(', '));
 
-    if (next.is_default) for (const t of templates) if (t.platform === next.platform && t.id !== found.id) t.is_default = false;
-    Object.assign(found, next, { name: String(next.name).trim(), updated_at: nowISO() });
-    write(KEY.templates, templates);
-    return { ok: true, template: clone(found) };
+    if (next.is_default) await store.updateWhere('templates', { platform: next.platform }, { is_default: false });
+    const updated = await store.update('templates', found.id, { ...next, name: String(next.name).trim() });
+    return { ok: true, template: clone(updated || found) };
   },
 
   async deleteTemplate(id) {
-    const templates = getTemplates();
-    const found = templates.find((t) => t.id === Number(id));
+    const templates = await getTemplates();
+    const found = templates.find((t) => Number(t.id) === Number(id));
     if (!found) fail('Template tidak ditemukan');
 
     const siblings = templates.filter((t) => t.platform === found.platform);
     if (found.is_default && siblings.length <= 1 && found.platform === 'all') {
       fail('Template umum terakhir tidak boleh dihapus — sistem butuh minimal satu template cadangan.');
     }
-    let next = templates.filter((t) => t.id !== found.id);
+    await store.remove('templates', found.id);
+
+    // Tanda "default" diwariskan supaya platform itu tidak kehilangan acuan
     if (found.is_default) {
-      const heir = next.find((t) => t.platform === found.platform);
-      if (heir) heir.is_default = true;
+      const heir = templates.find((t) => t.platform === found.platform && Number(t.id) !== Number(found.id));
+      if (heir) await store.update('templates', heir.id, { is_default: true });
     }
-    write(KEY.templates, next);
     return { ok: true };
   },
 
   async previewTemplate({ body, platform, title, description, link } = {}) {
-    const settings = getSettings();
+    const settings = await getSettings();
     // Tanpa body, pakai isi mentah template default platform tersebut
-    const source = body !== undefined ? body : pickTemplate(getTemplates(), platform || 'all').body;
+    const source = body !== undefined ? body : pickTemplate(await getTemplates(), platform || 'all').body;
     const preview = renderTemplate(
       source,
       templateVars({
@@ -445,30 +501,30 @@ export const api = {
   /* ------------------------------ pengaturan ------------------------------ */
 
   async settings() {
-    return { ok: true, settings: getSettings(), defaults: { ...DEFAULT_SETTINGS } };
+    return { ok: true, settings: await getSettings(), defaults: { ...DEFAULT_SETTINGS } };
   },
 
   async updateSettings(payload) {
     const { errors, applied } = validateSettings(payload);
     if (errors.length) fail(errors.join('; '));
-    write(KEY.settings, { ...getSettings(), ...applied });
-    return { ok: true, settings: getSettings() };
+    await store.saveSettings(applied);
+    return { ok: true, settings: await getSettings() };
   },
 
   /* --------------------------- cadangan seluruh data ---------------------- */
 
   async exportAll() {
+    const [settings, templates, groups, presets, shares, searches] = await Promise.all([
+      getSettings(),
+      getTemplates(),
+      getGroups(),
+      getPresets(),
+      getShares(),
+      getSearches(),
+    ]);
     return {
       ok: true,
-      data: {
-        version: 3,
-        exportedAt: nowISO(),
-        settings: getSettings(),
-        templates: getTemplates(),
-        groups: getGroups(),
-        shares: getShares(),
-        searches: getSearches(),
-      },
+      data: { version: 4, exportedAt: nowISO(), settings, templates, groups, presets, shares, searches: searches.map(toSearch) },
     };
   },
 
@@ -480,23 +536,72 @@ export const api = {
     const { errors, applied } = validateSettings(data.settings);
     if (errors.length) fail(`Pengaturan pada cadangan bermasalah: ${errors.join('; ')}`);
 
-    write(KEY.settings, { ...DEFAULT_SETTINGS, ...applied });
-    write(KEY.templates, data.templates);
-    write(KEY.groups, sortGroups(data.groups));
-    write(KEY.shares, Array.isArray(data.shares) ? data.shares : []);
-    write(KEY.searches, Array.isArray(data.searches) ? data.searches.slice(0, SEARCH_HISTORY_LIMIT) : []);
+    await store.saveSettings(applied);
 
-    const maxId = Math.max(
-      0,
-      ...[...data.templates, ...data.groups, ...(data.shares || []), ...(data.searches || [])].map((x) => Number(x?.id) || 0)
+    /*
+     * Isi lama dikosongkan dulu lalu diisi ulang. `id` dari cadangan sengaja
+     * dibuang: di Supabase nomornya dibuatkan sendiri oleh database, dan
+     * memaksakan nomor lama justru bisa bentrok dengan data orang lain.
+     */
+    await replaceAll('templates', data.templates, ({ platform, name, body, is_default }) => ({
+      platform,
+      name,
+      body,
+      is_default: !!is_default,
+    }));
+    await replaceAll('groups', data.groups, ({ name, category, url }) => ({ name, category: category || 'Umum', url }));
+    await replaceAll('presets', data.presets, ({ title, description }) => ({ title, description: description || '' }));
+    await replaceAll('shares', data.shares, ({ title, description, link, caption, platforms, created_at }) => ({
+      title: title || '',
+      description: description || '',
+      link,
+      caption: caption || '',
+      platforms: Array.isArray(platforms) ? platforms : [],
+      created_at: created_at || nowISO(),
+    }));
+    await replaceAll(
+      'searches',
+      (data.searches || []).slice(0, SEARCH_HISTORY_LIMIT),
+      ({ query, category, categoryLabel, category_label, location, keyword }) => ({
+        query,
+        category: category || '',
+        category_label: categoryLabel || category_label || '',
+        location: location || '',
+        keyword: keyword || '',
+      })
     );
-    write(KEY.seq, maxId);
+
     return { ok: true };
   },
 };
 
+/* ------------------------------- pembantu --------------------------------- */
+
+/** Buang riwayat paling lama supaya tabelnya tidak tumbuh tanpa batas. */
+async function trimHistory() {
+  const shares = await getShares();
+  for (const old of shares.slice(SHARE_HISTORY_LIMIT)) await store.remove('shares', old.id);
+}
+
+/** Kosongkan satu tabel lalu isi ulang dari daftar cadangan. */
+async function replaceAll(table, list, shape) {
+  if (!Array.isArray(list)) return;
+  await store.clear(table);
+  for (const row of list) {
+    try {
+      await store.insert(table, shape(row));
+    } catch {
+      /* satu baris rusak tidak boleh membatalkan seluruh pemulihan */
+    }
+  }
+}
+
 function sortGroups(list) {
   return [...list].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+}
+
+function sortPresets(list) {
+  return [...list].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 
 function sortTemplates(list) {

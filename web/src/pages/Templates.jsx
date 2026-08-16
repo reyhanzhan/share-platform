@@ -15,7 +15,7 @@ import {
   Toggle,
   useToast,
 } from '../components/ui.jsx';
-import { api } from '../lib/api.js';
+import { api, watchTables } from '../lib/api.js';
 
 const PLATFORM_OPTIONS = [
   { value: 'all', label: 'Semua Platform (umum)' },
@@ -49,6 +49,8 @@ export default function Templates() {
 
   useEffect(() => {
     load();
+    // Template diubah rekan dari perangkat lain → daftar di sini ikut menyesuaikan
+    return watchTables(['templates'], load);
   }, []);
 
   // Pratinjau otomatis saat isi diubah

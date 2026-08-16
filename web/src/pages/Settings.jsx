@@ -93,7 +93,7 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-5 pb-20" data-testid="page-settings">
+    <div className="space-y-5" data-testid="page-settings">
       <Card title="Umum">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nama Brand" error={errors.brand_name} help="Tampil di menu samping, dan bisa diselipkan ke dalam pesan Anda.">
@@ -197,10 +197,14 @@ export default function Settings() {
         </div>
       </Card>
 
-      <div
-        className="fixed bottom-0 left-0 right-0 lg:left-60 z-30 border-t hairline px-4 py-3 flex items-center gap-3"
-        style={{ background: 'var(--surface)' }}
-      >
+      {/*
+        Bilah ini dulunya melayang (fixed) di dasar layar. Masalahnya, bilah
+        melayang menutupi apa pun yang kebetulan berada di belakangnya — di
+        layar HP ia sempat menutupi tombol platform Instagram, dan letak
+        tabrakannya berpindah-pindah tiap kali tinggi halaman berubah sedikit.
+        Diletakkan mengikuti alur halaman, persoalan itu hilang seluruhnya.
+      */}
+      <div className="border-t hairline pt-4 flex items-center gap-3">
         <p className="text-xs text-dim flex-1">{dirty ? 'Ada perubahan yang belum disimpan.' : 'Semua perubahan tersimpan.'}</p>
         <Button onClick={load} disabled={!dirty} data-testid="reset-settings">
           Batalkan

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../App.jsx';
 import Icon, { PlatformGlyph } from '../components/Icon.jsx';
-import { Badge, Button, Card, Field, Input, Spinner, Textarea, Toggle, useToast } from '../components/ui.jsx';
-import { api, copyAsync, copySync } from '../lib/api.js';
+import { Badge, Button, Card, ConfirmDialog, Field, Input, SharedBadge, Spinner, Textarea, Toggle, useToast } from '../components/ui.jsx';
+import { REMOTE, api, copyAsync, copySync, watchTables } from '../lib/api.js';
 
 const EMPTY = { link: '', title: '', description: '' };
 
@@ -28,6 +28,11 @@ export default function Share() {
   const [skipCategories, setSkipCategories] = useState([]);
   const initialised = useRef(false);
 
+  /* Judul & deskripsi siap pakai — milik bersama, bukan per perangkat. */
+  const [presets, setPresets] = useState([]);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [confirmDeletePreset, setConfirmDeletePreset] = useState(null);
+
   const platforms = overview?.platforms || [];
   const shareMode = overview?.settings?.share_mode || 'queue';
 
@@ -49,6 +54,57 @@ export default function Share() {
       .then((res) => setGroups(res.groups || []))
       .catch(() => setGroups([]));
   }, [overview?.groupCount]);
+
+  const loadPresets = useCallback(() => {
+    api
+      .presets()
+      .then((res) => setPresets(res.presets || []))
+      .catch(() => setPresets([]));
+  }, []);
+
+  useEffect(() => {
+    loadPresets();
+    // Judul yang ditambahkan rekan langsung muncul di sini juga
+    return watchTables(['presets'], loadPresets);
+  }, [loadPresets]);
+
+  /** Simpan judul & deskripsi yang sedang diketik supaya bisa dipakai semua orang. */
+  const savePreset = async () => {
+    setSavingPreset(true);
+    try {
+      await api.createPreset({ title: form.title, description: form.description });
+      // Jangan menjanjikan "dipakai bersama" kalau Supabase belum aktif —
+      // yang tersimpan saat itu memang cuma ada di browser ini.
+      toast.success(
+        REMOTE.enabled
+          ? 'Judul disimpan — sekarang bisa dipakai siapa saja, di perangkat mana pun'
+          : 'Judul disimpan di perangkat ini'
+      );
+      loadPresets();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const removePreset = async () => {
+    const p = confirmDeletePreset;
+    setConfirmDeletePreset(null);
+    try {
+      await api.deletePreset(p.id);
+      toast.success('Judul dihapus dari daftar bersama');
+      loadPresets();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  /** Judul yang sedang diketik sudah tersimpan atau belum. */
+  const presetSaved = useMemo(
+    () => presets.some((p) => p.title.trim().toLowerCase() === form.title.trim().toLowerCase()),
+    [presets, form.title]
+  );
 
   const linkValid = /^https?:\/\/[^\s]+\.[^\s]+/i.test(form.link.trim());
   const facebookPicked = selected.includes('facebook');
@@ -294,6 +350,70 @@ export default function Share() {
                 onChange={(e) => setField('description', e.target.value)}
               />
             </Field>
+          </div>
+
+          {/*
+            Judul & deskripsi tersimpan di server, bukan di browser masing-masing.
+            Sekali seseorang menyimpannya, semua orang tinggal pilih — tidak perlu
+            mengetik ulang di tiap perangkat.
+          */}
+          <div className="pt-1" data-testid="preset-section">
+            <div className="flex items-center gap-2 flex-wrap mb-2">
+              <p className="text-[13px] font-medium">Judul Tersimpan</p>
+              <SharedBadge />
+              <Button
+                size="sm"
+                icon="plus"
+                className="ml-auto"
+                loading={savingPreset}
+                disabled={!form.title.trim() || presetSaved}
+                onClick={savePreset}
+                data-testid="save-preset"
+              >
+                {presetSaved ? 'Sudah Tersimpan' : 'Simpan Judul Ini'}
+              </Button>
+            </div>
+
+            {presets.length === 0 ? (
+              <p className="text-[12px] text-dim leading-relaxed">
+                Belum ada. Ketik judul & deskripsi di atas lalu tekan <strong>Simpan Judul Ini</strong> — setelah itu siapa pun yang
+                membuka website ini, dari perangkat mana pun, tinggal memilihnya tanpa mengetik ulang.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2" data-testid="preset-list">
+                {presets.map((p) => {
+                  const active = p.title.trim().toLowerCase() === form.title.trim().toLowerCase();
+                  return (
+                    <span
+                      key={p.id}
+                      className={`inline-flex items-stretch rounded-lg border overflow-hidden ${
+                        active ? 'border-brand-500 bg-brand-500/10' : 'hairline surface-2'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className="px-2.5 py-2 text-left max-w-[240px] min-h-[38px]"
+                        title={p.description ? `${p.title}\n${p.description}` : p.title}
+                        data-testid={`preset-${p.id}`}
+                        onClick={() => setForm((f) => ({ ...f, title: p.title, description: p.description || '' }))}
+                      >
+                        <span className="block text-[12px] font-medium truncate">{p.title}</span>
+                        {p.description && <span className="block text-[10px] text-dim truncate">{p.description}</span>}
+                      </button>
+                      <button
+                        type="button"
+                        className="px-2 text-dim hover:text-red-500 border-l hairline"
+                        aria-label={`Hapus judul ${p.title}`}
+                        data-testid={`delete-preset-${p.id}`}
+                        onClick={() => setConfirmDeletePreset(p)}
+                      >
+                        <Icon name="trash" size={13} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </Card>
@@ -630,6 +750,15 @@ export default function Share() {
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={!!confirmDeletePreset}
+        title="Hapus judul ini?"
+        message={`"${confirmDeletePreset?.title || ''}" akan hilang dari daftar — untuk semua orang, di semua perangkat.`}
+        confirmLabel="Ya, Hapus"
+        onConfirm={removePreset}
+        onCancel={() => setConfirmDeletePreset(null)}
+      />
     </div>
   );
 }

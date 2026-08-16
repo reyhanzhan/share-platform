@@ -271,6 +271,151 @@ export function normalizeGroupUrl(input) {
   };
 }
 
+/* ------------------------ impor grup dari berkas -------------------------- */
+
+/**
+ * Pembaca CSV yang memaklumi kebiasaan nyata pengguna:
+ *
+ *  - Excel berbahasa Indonesia menyimpan CSV dengan pemisah TITIK KOMA,
+ *    bukan koma. Pemisahnya karena itu ditebak dari baris pertama.
+ *  - Berkas dari Excel diawali BOM tak terlihat yang, kalau tidak dibuang,
+ *    membuat judul kolom pertama tidak pernah cocok.
+ *  - Sel yang mengandung koma ditulis dalam tanda kutip, dan kutip di dalam
+ *    sel ditulis dobel ("").
+ */
+export function parseCsv(text) {
+  const raw = String(text || '').replace(/^﻿/, '');
+  if (!raw.trim()) return [];
+
+  const firstLine = raw.split(/\r?\n/)[0] || '';
+  const count = (ch) => (firstLine.match(new RegExp(`\\${ch}`, 'g')) || []).length;
+  const delimiter = [';', '\t', ','].sort((a, b) => count(b) - count(a))[0];
+
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+
+    if (quoted) {
+      if (ch === '"') {
+        if (raw[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      quoted = true;
+    } else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else if (ch !== '\r') {
+      cell += ch;
+    }
+  }
+  row.push(cell);
+  rows.push(row);
+
+  return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
+}
+
+/** Kata yang mungkin dipakai orang sebagai judul kolom. */
+const KOLOM_NAMA = ['nama grup', 'nama_grup', 'namagrup', 'nama', 'grup', 'group', 'group name', 'name'];
+const KOLOM_KATEGORI = ['kategori', 'category', 'kelompok', 'jenis'];
+const KOLOM_LINK = ['link', 'url', 'tautan', 'alamat', 'link grup', 'link_grup', 'address'];
+
+const looksLikeUrl = (v) => /facebook\.com|fb\.com|fb\.me|^https?:\/\//i.test(String(v || ''));
+
+/**
+ * Ubah baris mentah berkas (CSV maupun Excel) menjadi daftar grup.
+ *
+ * Baris judul dikenali kalau isinya cocok dengan nama kolom yang lazim —
+ * dan urutan kolom mengikuti judul itu, jadi pengguna boleh menyusun
+ * kolomnya dengan urutan mana pun. Tanpa baris judul, urutannya dianggap
+ * sesuai yang diminta: nama grup, kategori, link.
+ */
+export function mapGroupRows(rows) {
+  const table = (Array.isArray(rows) ? rows : [])
+    .map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '').trim()) : []))
+    .filter((r) => r.some(Boolean));
+
+  if (!table.length) return { ok: false, error: 'Berkas kosong — tidak ada baris yang bisa dibaca' };
+
+  let index = { name: 0, category: 1, url: 2 };
+  let body = table;
+
+  const head = table[0].map((c) => c.toLowerCase());
+  const at = (list) => head.findIndex((c) => list.includes(c));
+  const iName = at(KOLOM_NAMA);
+  const iCat = at(KOLOM_KATEGORI);
+  const iUrl = at(KOLOM_LINK);
+
+  if (iName !== -1 || iUrl !== -1) {
+    index = { name: iName, category: iCat, url: iUrl };
+    body = table.slice(1);
+  } else if (table[0].some(looksLikeUrl)) {
+    // Tanpa baris judul: kolom link dicari dari isinya supaya urutan
+    // yang tertukar tetap terbaca dengan benar.
+    const pos = table[0].findIndex(looksLikeUrl);
+    if (pos !== 2) index = { name: pos === 0 ? 1 : 0, category: -1, url: pos };
+  }
+
+  if (index.url === -1) {
+    return {
+      ok: false,
+      error: 'Kolom link tidak ditemukan. Pastikan ada kolom berjudul "link" yang berisi alamat grup Facebook.',
+    };
+  }
+
+  // Nomor baris dihitung sesuai yang terlihat di Excel, termasuk baris judul.
+  const lineOf = (i) => i + 1 + (table.length - body.length);
+
+  const groups = [];
+  const problems = [];
+  body.forEach((r, i) => {
+    const pick = (n) => (n >= 0 && n < r.length ? r[n] : '');
+    const url = pick(index.url);
+    const name = pick(index.name);
+    const category = pick(index.category);
+
+    if (!url && !name) return;   // baris kosong di tengah berkas
+    if (!url) {
+      problems.push(`Baris ${lineOf(i)}: kolom link kosong`);
+      return;
+    }
+    groups.push({ name: name || url, category, url });
+  });
+
+  if (!groups.length) {
+    return { ok: false, error: problems[0] || 'Tidak ada baris berisi link grup yang bisa diimpor' };
+  }
+  return { ok: true, groups, problems };
+}
+
+/** Contoh berkas CSV — dipakai tombol "Unduh Contoh" agar formatnya jelas. */
+export function sampleGroupCsv() {
+  return [
+    'nama grup,kategori,link',
+    'Jual Beli Jakarta,Jual Beli,https://www.facebook.com/groups/jualbelijakarta',
+    'Komunitas Fashion Bandung,Fashion,https://www.facebook.com/groups/fashionbandung',
+    'Info Loker Surabaya,Lowongan Kerja,https://www.facebook.com/share/g/1A2b3C4d5E',
+  ].join('\n');
+}
+
 /* --------------------------- pencarian grup ------------------------------- */
 
 /**
@@ -475,6 +620,15 @@ export function buildGroupSearch({ category = '', location = '', keyword = '' } 
   }
 
   return { ok: true, query, url: facebookGroupSearchUrl(query), variants };
+}
+
+export function validatePreset({ title, description }) {
+  const errors = [];
+  const t = String(title || '').trim();
+  if (!t) errors.push('Judul wajib diisi');
+  if (t.length > 140) errors.push('Judul maksimal 140 karakter');
+  if (String(description || '').length > 500) errors.push('Deskripsi maksimal 500 karakter');
+  return errors;
 }
 
 export function validateTemplate({ platform, name, body }) {

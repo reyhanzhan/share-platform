@@ -36,6 +36,10 @@ const {
   buildGroupSearchQuery,
   facebookGroupSearchUrl,
   getSearchCategory,
+  parseCsv,
+  mapGroupRows,
+  sampleGroupCsv,
+  validatePreset,
 } = core;
 
 let passed = 0;
@@ -380,7 +384,96 @@ section('Pencarian Grup Facebook');
   check('spasi saja dianggap kosong', buildGroupSearch({ location: '   ' }).ok === false);
 }
 
-/* --------------------------- 9. Ketahanan dasar --------------------------- */
+/* -------------------- 9. Impor grup dari CSV / Excel ---------------------- */
+section('Impor CSV / Excel');
+{
+  const csv = parseCsv('nama grup,kategori,link\nJual Beli Jakarta,Jual Beli,facebook.com/groups/jbj');
+  check('CSV berkoma terbaca jadi baris & kolom',
+    csv.length === 2 && csv[1][0] === 'Jual Beli Jakarta' && csv[1][2] === 'facebook.com/groups/jbj', JSON.stringify(csv));
+
+  // Excel berbahasa Indonesia menyimpan CSV dengan titik koma
+  const titikKoma = parseCsv('nama grup;kategori;link\nGrup A;Fashion;facebook.com/groups/a');
+  check('CSV bertitik koma (Excel Indonesia) tetap terbaca',
+    titikKoma[1][1] === 'Fashion' && titikKoma[1][2] === 'facebook.com/groups/a', JSON.stringify(titikKoma));
+
+  const berkutip = parseCsv('nama grup,kategori,link\n"Jual Beli, Murah",Umum,facebook.com/groups/x');
+  check('koma di dalam tanda kutip tidak memecah kolom',
+    berkutip[1][0] === 'Jual Beli, Murah' && berkutip[1][2] === 'facebook.com/groups/x', JSON.stringify(berkutip));
+
+  const kutipDobel = parseCsv('a,b\n"Toko ""Maju"" Jaya",x');
+  check('kutip dobel di dalam sel dibaca jadi satu kutip', kutipDobel[1][0] === 'Toko "Maju" Jaya', kutipDobel[1][0]);
+
+  const bom = parseCsv('﻿nama grup,kategori,link\nG,K,facebook.com/groups/b');
+  check('BOM dari Excel tidak merusak judul kolom pertama', bom[0][0] === 'nama grup', JSON.stringify(bom[0]));
+
+  check('baris kosong diabaikan', parseCsv('a,b\n\n\nc,d').length === 2);
+  check('teks kosong menghasilkan daftar kosong', parseCsv('').length === 0);
+  check('parseCsv tanpa argumen tidak melempar', parseCsv().length === 0);
+
+  /* ------- pemetaan baris jadi grup ------- */
+
+  const dgnJudul = mapGroupRows([
+    ['nama grup', 'kategori', 'link'],
+    ['Jual Beli Jakarta', 'Jual Beli', 'https://facebook.com/groups/jbj'],
+  ]);
+  check('baris judul dikenali dan tidak ikut jadi grup',
+    dgnJudul.ok && dgnJudul.groups.length === 1 && dgnJudul.groups[0].name === 'Jual Beli Jakarta', JSON.stringify(dgnJudul));
+
+  const urutanTertukar = mapGroupRows([
+    ['link', 'nama grup', 'kategori'],
+    ['https://facebook.com/groups/x', 'Grup X', 'Kuliner'],
+  ]);
+  check('urutan kolom bebas selama judulnya benar',
+    urutanTertukar.ok && urutanTertukar.groups[0].name === 'Grup X' && urutanTertukar.groups[0].category === 'Kuliner',
+    JSON.stringify(urutanTertukar));
+
+  const tanpaJudul = mapGroupRows([['Grup Y', 'Otomotif', 'https://facebook.com/groups/y']]);
+  check('tanpa baris judul, urutan dianggap nama-kategori-link',
+    tanpaJudul.ok && tanpaJudul.groups[0].name === 'Grup Y' && tanpaJudul.groups[0].url.includes('/groups/y'),
+    JSON.stringify(tanpaJudul));
+
+  const kategoriKosong = mapGroupRows([
+    ['nama grup', 'kategori', 'link'],
+    ['Grup Z', '', 'https://facebook.com/groups/z'],
+  ]);
+  check('kategori boleh kosong', kategoriKosong.ok && kategoriKosong.groups[0].category === '', JSON.stringify(kategoriKosong));
+
+  const linkKosong = mapGroupRows([
+    ['nama grup', 'kategori', 'link'],
+    ['Grup Tanpa Link', 'Umum', ''],
+    ['Grup Benar', 'Umum', 'https://facebook.com/groups/ok'],
+  ]);
+  check('baris tanpa link dilewati, sisanya tetap diimpor',
+    linkKosong.ok && linkKosong.groups.length === 1 && linkKosong.problems.length === 1, JSON.stringify(linkKosong));
+  check('nomor baris yang dilaporkan sesuai tampilan Excel',
+    /Baris 2/.test(linkKosong.problems[0]), linkKosong.problems[0]);
+
+  const tanpaKolomLink = mapGroupRows([['nama grup', 'kategori'], ['Grup', 'Umum']]);
+  check('berkas tanpa kolom link ditolak dengan pesan jelas',
+    !tanpaKolomLink.ok && /link/i.test(tanpaKolomLink.error), JSON.stringify(tanpaKolomLink));
+
+  check('berkas kosong ditolak', mapGroupRows([]).ok === false);
+  check('mapGroupRows tanpa argumen tidak melempar', mapGroupRows().ok === false);
+
+  // Contoh yang diunduh pengguna harus benar-benar bisa diimpor kembali
+  const contoh = mapGroupRows(parseCsv(sampleGroupCsv()));
+  check('berkas contoh bisa dibaca balik jadi 3 grup',
+    contoh.ok && contoh.groups.length === 3 && contoh.groups.every((g) => g.name && g.url), JSON.stringify(contoh));
+}
+
+/* ------------------- 10. Judul & deskripsi siap pakai --------------------- */
+section('Judul Tersimpan');
+{
+  check('judul wajib diisi', validatePreset({ title: '' }).length > 0);
+  check('spasi saja dianggap kosong', validatePreset({ title: '   ' }).length > 0);
+  check('judul wajar diterima', validatePreset({ title: 'Promo Jumat', description: 'Diskon 50%' }).length === 0);
+  check('deskripsi boleh dikosongkan', validatePreset({ title: 'Promo' }).length === 0);
+  check('judul terlalu panjang ditolak', validatePreset({ title: 'a'.repeat(141) }).length > 0);
+  check('deskripsi terlalu panjang ditolak', validatePreset({ title: 'ok', description: 'a'.repeat(501) }).length > 0);
+  check('validatePreset tanpa argumen tidak melempar', validatePreset({}).length > 0);
+}
+
+/* --------------------------- 11. Ketahanan dasar -------------------------- */
 section('Ketahanan');
 {
   check('buildShareTargets tanpa argumen tidak melempar', (() => {

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Icon from './components/Icon.jsx';
 import { Button } from './components/ui.jsx';
-import { api } from './lib/api.js';
+import { REMOTE, api } from './lib/api.js';
 
 import Share from './pages/Share.jsx';
 import FindGroups from './pages/FindGroups.jsx';
@@ -145,6 +145,26 @@ export default function App() {
                 <Button size="sm" icon="refresh" onClick={refresh} className="ml-auto shrink-0">
                   Coba Lagi
                 </Button>
+              </div>
+            )}
+
+            {/*
+              Tanpa pemberitahuan ini, orang mengira data sudah dipakai bersama
+              padahal masih berhenti di browsernya sendiri — dan baru sadar
+              setelah rekannya membuka website dan mendapati daftarnya kosong.
+            */}
+            {!REMOTE.enabled && (
+              <div className="card border-amber-500/40 bg-amber-500/5 p-3.5 mb-4 flex items-start gap-2.5" data-testid="local-only-notice">
+                <span className="text-amber-500 mt-0.5">
+                  <Icon name="warn" size={16} />
+                </span>
+                <div className="text-[13px]">
+                  <p className="font-medium">Data masih tersimpan di perangkat ini saja</p>
+                  <p className="text-dim mt-0.5 leading-relaxed">
+                    {REMOTE.problem ||
+                      'Grup dan judul yang Anda tambahkan belum bisa dilihat orang lain. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (lihat web/.env.example), lalu jalankan supabase/schema.sql di Supabase.'}
+                  </p>
+                </div>
               </div>
             )}
 

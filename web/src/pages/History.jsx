@@ -11,7 +11,7 @@ import {
   formatDateTime,
   useToast,
 } from '../components/ui.jsx';
-import { api, copyAsync } from '../lib/api.js';
+import { api, copyAsync, watchTables } from '../lib/api.js';
 
 export default function History() {
   const { refresh } = useApp();
@@ -33,6 +33,8 @@ export default function History() {
 
   useEffect(() => {
     load();
+    // Riwayat dipakai bersama — catatan rekan ikut muncul di sini
+    return watchTables(['shares'], load);
   }, []);
 
   const remove = async () => {
