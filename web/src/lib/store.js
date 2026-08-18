@@ -118,6 +118,16 @@ function lsNextId() {
 
 const nowISO = () => new Date().toISOString();
 
+/* Versi lama menyimpan settings sebagai objek {kunci: nilai}; sekarang berupa
+   daftar baris {key, value}. Ubah bentuk lama sekali, lalu simpan ulang. */
+function settingsRows() {
+  const raw = lsRead('settings');
+  if (Array.isArray(raw)) return raw;
+  const rows = Object.entries(raw || {}).map(([key, value]) => ({ key, value: String(value) }));
+  lsWrite('settings', rows);
+  return rows;
+}
+
 const localStore = {
   async list(table) {
     return lsRead(table);
@@ -160,12 +170,12 @@ const localStore = {
   },
 
   async settings() {
-    const rows = lsRead('settings');
+    const rows = settingsRows();
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));
   },
 
   async saveSettings(patch) {
-    const rows = lsRead('settings');
+    const rows = settingsRows();
     for (const [key, value] of Object.entries(patch)) {
       const found = rows.find((r) => r.key === key);
       if (found) found.value = String(value);
