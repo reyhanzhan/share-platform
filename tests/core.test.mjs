@@ -471,6 +471,10 @@ section('Judul Tersimpan');
   check('judul terlalu panjang ditolak', validatePreset({ title: 'a'.repeat(141) }).length > 0);
   check('deskripsi terlalu panjang ditolak', validatePreset({ title: 'ok', description: 'a'.repeat(501) }).length > 0);
   check('validatePreset tanpa argumen tidak melempar', validatePreset({}).length > 0);
+  check('link boleh dikosongkan', validatePreset({ title: 'Promo' }).length === 0);
+  check('link valid diterima', validatePreset({ title: 'Promo', link: 'https://facebook.com/live/123' }).length === 0);
+  check('link tanpa protokol ditolak', validatePreset({ title: 'Promo', link: 'facebook.com/live' }).length > 0);
+  check('link asal-asalan ditolak', validatePreset({ title: 'Promo', link: 'https://bukanlink' }).length > 0);
 }
 
 /* --------------------------- 11. Ketahanan dasar -------------------------- */

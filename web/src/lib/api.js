@@ -233,19 +233,20 @@ export const api = {
     return { ok: true, presets: clone(sortPresets(rows)) };
   },
 
-  async createPreset({ title, description } = {}) {
-    const errors = validatePreset({ title, description });
+  async createPreset({ title, description, link } = {}) {
+    const errors = validatePreset({ title, description, link });
     if (errors.length) fail(errors.join(', '));
 
     const cleanTitle = String(title).trim();
     const cleanDesc = String(description || '').trim();
+    const cleanLink = String(link || '').trim();
 
     const existing = await getPresets();
     const dup = existing.find((p) => p.title.toLowerCase() === cleanTitle.toLowerCase());
     if (dup) fail(`Judul "${cleanTitle}" sudah ada dalam daftar`);
 
     try {
-      const preset = await store.insert('presets', { title: cleanTitle, description: cleanDesc });
+      const preset = await store.insert('presets', { title: cleanTitle, description: cleanDesc, link: cleanLink });
       return { ok: true, preset: clone(preset) };
     } catch (err) {
       // Orang lain menyimpan judul yang sama pada saat bersamaan
@@ -254,12 +255,16 @@ export const api = {
     }
   },
 
-  async updatePreset(id, { title, description } = {}) {
+  async updatePreset(id, { title, description, link } = {}) {
     const presets = await getPresets();
     const found = presets.find((p) => Number(p.id) === Number(id));
     if (!found) fail('Judul tidak ditemukan');
 
-    const next = { title: title ?? found.title, description: description ?? found.description };
+    const next = {
+      title: title ?? found.title,
+      description: description ?? found.description,
+      link: link ?? found.link ?? '',
+    };
     const errors = validatePreset(next);
     if (errors.length) fail(errors.join(', '));
 
@@ -270,6 +275,7 @@ export const api = {
     const updated = await store.update('presets', found.id, {
       title: cleanTitle,
       description: String(next.description || '').trim(),
+      link: String(next.link || '').trim(),
     });
     return { ok: true, preset: clone(updated || found) };
   },
@@ -550,7 +556,11 @@ export const api = {
       is_default: !!is_default,
     }));
     await replaceAll('groups', data.groups, ({ name, category, url }) => ({ name, category: category || 'Umum', url }));
-    await replaceAll('presets', data.presets, ({ title, description }) => ({ title, description: description || '' }));
+    await replaceAll('presets', data.presets, ({ title, description, link }) => ({
+      title,
+      description: description || '',
+      link: link || '',
+    }));
     await replaceAll('shares', data.shares, ({ title, description, link, caption, platforms, created_at }) => ({
       title: title || '',
       description: description || '',

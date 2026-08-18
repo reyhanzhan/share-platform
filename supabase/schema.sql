@@ -35,9 +35,13 @@ create table if not exists public.presets (
   id          bigint generated always as identity primary key,
   title       text not null,
   description text not null default '',
+  link        text not null default '',
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+-- Database yang dibuat sebelum kolom link ada ikut mendapatkannya.
+alter table public.presets add column if not exists link text not null default '';
 
 -- Judul yang sama persis tidak perlu disimpan dua kali.
 create unique index if not exists presets_title_key on public.presets (lower(title));

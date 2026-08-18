@@ -622,12 +622,17 @@ export function buildGroupSearch({ category = '', location = '', keyword = '' } 
   return { ok: true, query, url: facebookGroupSearchUrl(query), variants };
 }
 
-export function validatePreset({ title, description }) {
+export function validatePreset({ title, description, link }) {
   const errors = [];
   const t = String(title || '').trim();
   if (!t) errors.push('Judul wajib diisi');
   if (t.length > 140) errors.push('Judul maksimal 140 karakter');
   if (String(description || '').length > 500) errors.push('Deskripsi maksimal 500 karakter');
+  const l = String(link || '').trim();
+  if (l) {
+    const checked = validateLink(l);
+    if (!checked.ok) errors.push(checked.error);
+  }
   return errors;
 }
 

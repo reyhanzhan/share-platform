@@ -72,7 +72,7 @@ export default function Share() {
   const savePreset = async () => {
     setSavingPreset(true);
     try {
-      await api.createPreset({ title: form.title, description: form.description });
+      await api.createPreset({ title: form.title, description: form.description, link: form.link });
       // Jangan menjanjikan "dipakai bersama" kalau Supabase belum aktif —
       // yang tersimpan saat itu memang cuma ada di browser ini.
       toast.success(
@@ -376,8 +376,8 @@ export default function Share() {
 
             {presets.length === 0 ? (
               <p className="text-[12px] text-dim leading-relaxed">
-                Belum ada. Ketik judul & deskripsi di atas lalu tekan <strong>Simpan Judul Ini</strong> — setelah itu siapa pun yang
-                membuka website ini, dari perangkat mana pun, tinggal memilihnya tanpa mengetik ulang.
+                Belum ada. Ketik link live, judul & deskripsi di atas lalu tekan <strong>Simpan Judul Ini</strong> — setelah itu siapa
+                pun yang membuka website ini, dari perangkat mana pun, tinggal memilihnya tanpa mengetik ulang.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2" data-testid="preset-list">
@@ -393,12 +393,21 @@ export default function Share() {
                       <button
                         type="button"
                         className="px-2.5 py-2 text-left max-w-[240px] min-h-[38px]"
-                        title={p.description ? `${p.title}\n${p.description}` : p.title}
+                        title={[p.title, p.description, p.link].filter(Boolean).join('\n')}
                         data-testid={`preset-${p.id}`}
-                        onClick={() => setForm((f) => ({ ...f, title: p.title, description: p.description || '' }))}
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            title: p.title,
+                            description: p.description || '',
+                            // Preset lama belum punya link — jangan hapus link yang sedang diketik.
+                            link: p.link || f.link,
+                          }))
+                        }
                       >
                         <span className="block text-[12px] font-medium truncate">{p.title}</span>
                         {p.description && <span className="block text-[10px] text-dim truncate">{p.description}</span>}
+                        {p.link && <span className="block text-[10px] text-brand-400 truncate">{p.link}</span>}
                       </button>
                       <button
                         type="button"
