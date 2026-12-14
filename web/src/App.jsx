@@ -129,7 +129,13 @@ export default function App() {
               <Icon name="menu" size={20} />
             </button>
             <h1 className="text-sm font-semibold truncate">{activeNav?.label || 'Share Hub'}</h1>
-            <span className="ml-auto text-[11px] text-dim hidden sm:inline">Tanpa API · tanpa login platform</span>
+            <span className="ml-auto text-[11px] text-dim hidden sm:inline">
+              {REMOTE.provider === 'neon'
+                ? 'Data bersama · Neon'
+                : REMOTE.provider === 'supabase'
+                  ? 'Data bersama · Supabase'
+                  : 'Data lokal · perangkat ini'}
+            </span>
           </header>
 
           <main className="flex-1 p-4 lg:p-6 max-w-[1200px] w-full mx-auto">
@@ -139,7 +145,7 @@ export default function App() {
                   <Icon name="warn" size={16} />
                 </span>
                 <div className="text-[13px]">
-                  <p className="font-medium">Tidak bisa terhubung ke server</p>
+                  <p className="font-medium">Data belum dapat dimuat</p>
                   <p className="text-dim mt-0.5">{bootError}</p>
                 </div>
                 <Button size="sm" icon="refresh" onClick={refresh} className="ml-auto shrink-0">

@@ -122,7 +122,7 @@ export const api = {
       ok: true,
       service: 'share-hub',
       version: '3.1.0',
-      storage: REMOTE.enabled ? 'supabase' : 'localStorage',
+      storage: REMOTE.provider,
       shared: REMOTE.enabled,
     };
   },

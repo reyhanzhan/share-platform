@@ -1,3 +1,5 @@
+> **Migrasi Neon Free tersedia:** lihat [neon/README.md](neon/README.md). Dokumentasi Supabase di bawah tetap berlaku untuk mode lama.
+
 # Share Hub 📤
 
 Tempel link live Anda → pilih platform → sebar. **Tanpa API, tanpa daftar developer, tanpa token.**

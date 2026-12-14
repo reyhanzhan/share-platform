@@ -16,6 +16,7 @@
  *  di perangkat itu saja. Berguna saat mengembangkan di komputer
  *  sendiri dan untuk pengujian.
  */
+import { neonStore } from './neon-store.js';
 import { createClient } from '@supabase/supabase-js';
 
 const URL_ENV = String(import.meta.env?.VITE_SUPABASE_URL || '').trim();
@@ -33,15 +34,17 @@ function checkConfig(url, key) {
 }
 
 const config = checkConfig(URL_ENV, KEY_ENV);
+const useNeon = import.meta.env?.VITE_STORAGE_PROVIDER === 'neon';
 
 export const REMOTE = {
   /** true kalau data disimpan bersama di Supabase. */
-  enabled: config.ok,
+  enabled: useNeon || config.ok,
+  provider: useNeon ? 'neon' : config.ok ? 'supabase' : 'localStorage',
   /** Kalau tidak aktif: kenapa. Kosong berarti memang belum disetel. */
-  problem: config.ok ? '' : config.reason === 'kosong' ? '' : config.reason,
+  problem: useNeon || config.ok ? '' : config.reason === 'kosong' ? '' : config.reason,
 };
 
-const supabase = REMOTE.enabled
+const supabase = !useNeon && REMOTE.enabled
   ? createClient(URL_ENV, KEY_ENV, {
       auth: { persistSession: false },   // aplikasi ini tanpa login
       db: { schema: 'public' },
@@ -57,6 +60,7 @@ const supabase = REMOTE.enabled
 function friendly(error, what) {
   const code = error?.code || '';
   const msg = String(error?.message || 'Kesalahan tidak dikenal');
+  const status = Number(error?.status);
 
   if (code === '42P01' || /relation .* does not exist/i.test(msg)) {
     return new Error(
@@ -71,8 +75,14 @@ function friendly(error, what) {
   if (code === '23505') {
     return new Error('DUPLIKAT');   // ditangani di api.js jadi pesan yang sesuai konteks
   }
+  if ([402, 429].includes(status) || /quota|rate limit|billing|payment required/i.test(msg)) {
+    return new Error('Supabase membatasi permintaan karena batas pemakaian. Periksa status dan kuota proyek Supabase, atau alihkan penyimpanan ke Neon.');
+  }
+  if ([503, 521, 522].includes(status)) {
+    return new Error('Layanan Supabase sedang tidak tersedia. Periksa status proyek dan kuotanya di dashboard Supabase.');
+  }
   if (/Failed to fetch|NetworkError|fetch failed/i.test(msg)) {
-    return new Error('Tidak bisa menghubungi server data. Periksa koneksi internet Anda, lalu coba lagi.');
+    return new Error('Layanan Supabase tidak merespons. Periksa koneksi internet serta status proyek dan kuota Supabase; masalahnya belum tentu dari koneksi internet Anda.');
   }
   if (/Invalid API key|JWT/i.test(msg)) {
     return new Error('Kunci Supabase ditolak. Periksa VITE_SUPABASE_ANON_KEY — salin ulang dari Supabase → Settings → API.');
@@ -265,7 +275,7 @@ const remoteStore = {
   },
 };
 
-export const store = REMOTE.enabled ? remoteStore : localStore;
+export const store = useNeon ? neonStore : REMOTE.enabled ? remoteStore : localStore;
 
 /**
  * Jalankan `onChange` tiap kali salah satu tabel berubah dari perangkat lain.
@@ -274,7 +284,7 @@ export const store = REMOTE.enabled ? remoteStore : localStore;
 export function watchTables(tables, onChange) {
   if (!REMOTE.enabled) return () => {};
   try {
-    return remoteStore.watch(tables, onChange);
+    return store.watch(tables, onChange);
   } catch {
     return () => {};   // pemantauan hanya pemanis; kegagalannya tidak boleh merusak halaman
   }

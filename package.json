@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Share Hub — sebar link live ke WhatsApp, Facebook (beranda + grup), Instagram, dan TikTok. Statis, tanpa server, tanpa API.",
+  "description": "Share Hub \u2014 sebar link live ke WhatsApp, Facebook (beranda + grup), Instagram, dan TikTok. Statis, tanpa server, tanpa API.",
   "scripts": {
     "setup": "npm install && npm --prefix web install",
     "dev": "npm --prefix web run dev",
@@ -11,9 +11,16 @@
     "preview": "npm --prefix web run preview",
     "test": "node tests/core.test.mjs",
     "test:e2e": "node tests/e2e.test.mjs",
-    "test:platform": "node tests/platform-live.test.mjs"
+    "test:platform": "node tests/platform-live.test.mjs",
+    "test:neon": "node --test tests/neon.test.mjs",
+    "backup:supabase": "node scripts/export-supabase.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.4.1",
     "puppeteer-core": "^25.5.0"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.7.6",
+    "pg": "^8.23.1"
   }
 }
